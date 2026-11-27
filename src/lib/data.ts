@@ -2,7 +2,7 @@
 import { supabase, ensureSession } from "./supabase";
 import { shiftMonth } from "./dates";
 import type {
-  AdminMessage, Group, GroupHoro, GroupMemberDay, HoroProfile, IncomeMonth, Me, Message, PayPosition, PayRate, Profession, Shift, WorkEntry,
+  AdminMessage, Group, GroupHoro, GroupMemberDay, HoroProfile, IncomeMonth, Me, Message, PayPosition, PayRate, Profession, Shift, StreakState, WorkEntry,
 } from "./types";
 
 function fail(error: { message: string } | null): asserts error is null {
@@ -304,4 +304,40 @@ export async function getGroupHoroscopes(id: string): Promise<GroupHoro[]> {
   const { data, error } = await supabase().rpc("group_horoscopes", { p_id: id });
   fail(error);
   return (data ?? []) as GroupHoro[];
+}
+
+// ------------------------------------------------------------------ check-in streak
+function toStreak(d: unknown): StreakState {
+  const o = (d ?? {}) as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return {
+    today: typeof o.today === "string" ? o.today : "",
+    checked_today: o.checked_today === true,
+    current: n(o.current),
+    best: n(o.best),
+    total: n(o.total),
+    recent: Array.isArray(o.recent) ? o.recent.filter((x): x is string => typeof x === "string") : [],
+    newly: o.newly === true,
+    milestone: typeof o.milestone === "number" ? o.milestone : null,
+  };
+}
+
+/** The signed-in user's streak, or null when migration 20261126000000 is not applied yet (the app still opens). */
+export async function getStreak(): Promise<StreakState | null> {
+  await ensureSession();
+  const { data, error } = await supabase().rpc("my_streak");
+  if (error) {
+    if (error.code === "PGRST202" || /could not find the function/i.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  const s = toStreak(data);
+  return s.today ? s : null;
+}
+
+/** Checks in for today. The server picks the date (Thai time) and ignores repeats. */
+export async function checkIn(): Promise<StreakState> {
+  await ensureSession();
+  const { data, error } = await supabase().rpc("check_in");
+  fail(error);
+  return toStreak(data);
 }

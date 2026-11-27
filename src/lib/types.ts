@@ -31,6 +31,18 @@ export type GroupMemberDay = {
   hours: number | null;
 };
 
+/** Daily check-in streak, as returned by my_streak() / check_in(). `today` is the SERVER's Thai date. */
+export type StreakState = {
+  today: string;
+  checked_today: boolean;
+  current: number;
+  best: number;
+  total: number;
+  recent: string[];
+  newly?: boolean;
+  milestone?: number | null;
+};
+
 export type IncomeMonth = { month: string; shifts: number; hours: number; pay: number };
 
 export const PRESETS: Pick<Shift, "label" | "hours" | "color">[] = [

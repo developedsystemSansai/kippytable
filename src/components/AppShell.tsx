@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getMe } from "@/lib/data";
+import { getMe, getStreak } from "@/lib/data";
 import { startLineLogin } from "@/lib/supabase";
-import type { Me } from "@/lib/types";
+import type { Me, StreakState } from "@/lib/types";
+import { STREAK_AUTO_PROMPT, takePromptSlot } from "@/lib/streak";
 import Logo from "./Logo";
 import Mascot from "./Mascot";
 import KIcon from "./KIcon";
@@ -14,6 +15,8 @@ import MeTab from "./MeTab";
 import FortuneTab from "./FortuneTab";
 import { preloadFortuneArt } from "./FortuneLoader";
 import ThemeToggle from "./ThemeToggle";
+import StreakChip from "./StreakChip";
+import StreakSheet from "./StreakSheet";
 
 type TabId = "schedule" | "groups" | "income" | "fortune" | "me";
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
@@ -32,6 +35,8 @@ export default function AppShell() {
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needLogin, setNeedLogin] = useState(false);
+  const [streak, setStreak] = useState<StreakState | null>(null);
+  const [streakOpen, setStreakOpen] = useState(false);
 
   // Rich-menu buttons open /?tab=income etc.: honour it once on load.
   useEffect(() => {
@@ -61,6 +66,18 @@ export default function AppShell() {
       cancelled = true;
     };
   }, []);
+
+  // Check-in streak: load once signed in; open the sheet on the first visit of each day until checked in.
+  useEffect(() => {
+    if (!me) return;
+    let off = false;
+    getStreak().then((s) => {
+      if (off || !s) return;
+      setStreak(s);
+      if (STREAK_AUTO_PROMPT && !s.checked_today && takePromptSlot(s.today)) setStreakOpen(true);
+    }).catch(() => { /* optional feature: never block the app */ });
+    return () => { off = true; };
+  }, [me]);
 
   if (needLogin) {
     return (
@@ -95,7 +112,13 @@ export default function AppShell() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <div className="topbar-inner"><Logo size={22} /><ThemeToggle /></div>
+        <div className="topbar-inner">
+          <Logo size={22} />
+          <div className="topbar-right">
+            {streak && <StreakChip streak={streak} onOpen={() => setStreakOpen(true)} />}
+            <ThemeToggle />
+          </div>
+        </div>
       </header>
       <div className="app-content">
         <div key={tab} className="tab-view">
@@ -106,6 +129,7 @@ export default function AppShell() {
           {tab === "me" && <MeTab me={me} />}
         </div>
       </div>
+      {streak && streakOpen && <StreakSheet streak={streak} onChange={setStreak} onClose={() => setStreakOpen(false)} />}
       <nav className="app-tabs" aria-label="เมนูหลัก">
         {TABS.map((t) => (
           <button key={t.id} aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>
