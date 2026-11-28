@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getMe, getStreak } from "@/lib/data";
 import { startLineLogin } from "@/lib/supabase";
 import type { Me, StreakState } from "@/lib/types";
@@ -17,13 +17,16 @@ import { preloadFortuneArt } from "./FortuneLoader";
 import ThemeToggle from "./ThemeToggle";
 import StreakChip from "./StreakChip";
 import StreakSheet from "./StreakSheet";
+import GameTab from "./GameTab";
+import OfflineScreen from "./OfflineScreen";
 
-type TabId = "schedule" | "groups" | "income" | "fortune" | "me";
+type TabId = "schedule" | "groups" | "income" | "fortune" | "game" | "me";
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: "schedule", label: "ตารางเวร", icon: "calendar-clock" },
   { id: "groups", label: "กลุ่ม", icon: "group" },
   { id: "income", label: "รายได้", icon: "wallet" },
   { id: "fortune", label: "ดวง", icon: "star" },
+  { id: "game", label: "เกม", icon: "hat" },
   { id: "me", label: "ฉัน", icon: "profile" },
 ];
 
@@ -37,11 +40,25 @@ export default function AppShell() {
   const [needLogin, setNeedLogin] = useState(false);
   const [streak, setStreak] = useState<StreakState | null>(null);
   const [streakOpen, setStreakOpen] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const meRef = useRef<Me | null>(null);
 
   // Rich-menu buttons open /?tab=income etc.: honour it once on load.
   useEffect(() => {
     const t = new URLSearchParams(location.search).get("tab");
     if (isTab(t)) setTab(t);
+  }, []);
+
+  useEffect(() => { meRef.current = me; }, [me]);
+
+  // Connection lost: show the "lonely 404" page over the app, and take it away again when the network is back.
+  useEffect(() => {
+    setOffline(!navigator.onLine);
+    const off = () => setOffline(true);
+    const on = () => { if (meRef.current) setOffline(false); else location.reload(); }; // never got past loading: start over
+    window.addEventListener("offline", off);
+    window.addEventListener("online", on);
+    return () => { window.removeEventListener("offline", off); window.removeEventListener("online", on); };
   }, []);
 
   useEffect(() => {
@@ -59,6 +76,7 @@ export default function AppShell() {
         if (cancelled) return;
         const msg = e instanceof Error ? e.message : "error";
         if (msg === "not_logged_in") setNeedLogin(true);
+        else if (/failed to fetch|networkerror|load failed|network request failed/i.test(msg)) setOffline(true);
         else setError(msg);
       }
     })();
@@ -79,6 +97,7 @@ export default function AppShell() {
     return () => { off = true; };
   }, [me]);
 
+  if (offline && !me) return <OfflineScreen onBack={() => location.reload()} />;
   if (needLogin) {
     return (
       <main className="splash">
@@ -126,10 +145,12 @@ export default function AppShell() {
           {tab === "groups" && <GroupsTab />}
           {tab === "income" && <IncomeTab />}
           {tab === "fortune" && <FortuneTab />}
+          {tab === "game" && <GameTab />}
           {tab === "me" && <MeTab me={me} />}
         </div>
       </div>
       {streak && streakOpen && <StreakSheet streak={streak} onChange={setStreak} onClose={() => setStreakOpen(false)} />}
+      {offline && <div className="offline-layer"><OfflineScreen onBack={() => setOffline(false)} /></div>}
       <nav className="app-tabs" aria-label="เมนูหลัก">
         {TABS.map((t) => (
           <button key={t.id} aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}>

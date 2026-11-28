@@ -17,7 +17,7 @@ export default function CallbackPage() {
       .then(() => {
         // Return to the tab the rich menu button pointed at, if any.
         const stored = sessionStorage.getItem("kippy_next");
-        const next = stored && ["schedule", "groups", "income", "fortune", "me"].includes(stored) ? stored : null;
+        const next = stored && ["schedule", "groups", "income", "fortune", "game", "me"].includes(stored) ? stored : null;
         sessionStorage.removeItem("kippy_next");
         location.replace(next ? `/?tab=${encodeURIComponent(next)}` : "/");
       })

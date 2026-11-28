@@ -17,7 +17,7 @@ export function supabase(): SupabaseClient {
 
 const STATE_KEY = "kippy_line_state";
 const NEXT_KEY = "kippy_next";
-const TAB_IDS = ["schedule", "groups", "income", "fortune", "me"];
+const TAB_IDS = ["schedule", "groups", "income", "fortune", "game", "me"];
 
 /** Send the browser to LINE Login (OAuth 2.0 authorization code flow). */
 export function startLineLogin() {

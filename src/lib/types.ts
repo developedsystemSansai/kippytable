@@ -43,6 +43,22 @@ export type StreakState = {
   milestone?: number | null;
 };
 
+/** Mage Quest, as returned by game_state() / game_start() / game_finish(). */
+export type GameEnergy = { allowance: number; used: number; left: number; bonus: boolean };
+export type GameResult = {
+  passed: boolean; stars: 0 | 1 | 2 | 3; score: number; misses: number; hearts_left: number;
+  stage: number; class: string; new_best: boolean; first_clear: boolean;
+};
+export type GameState = {
+  today: string;
+  energy: GameEnergy;
+  profile: { total_score: number; cleared: number; runs: number; best_run: number; stars: number };
+  stages: { stage: number; stars: number; best: number }[];
+  classes: { class: string; xp: number; runs: number; clears: number }[];
+  result?: GameResult;
+};
+export type GameRun = { run_id: string; class: string; stage: number; seed: number; hearts: number; state: GameState };
+
 export type IncomeMonth = { month: string; shifts: number; hours: number; pay: number };
 
 export const PRESETS: Pick<Shift, "label" | "hours" | "color">[] = [

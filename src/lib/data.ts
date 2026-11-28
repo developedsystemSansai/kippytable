@@ -2,7 +2,7 @@
 import { supabase, ensureSession } from "./supabase";
 import { shiftMonth } from "./dates";
 import type {
-  AdminMessage, Group, GroupHoro, GroupMemberDay, HoroProfile, IncomeMonth, Me, Message, PayPosition, PayRate, Profession, Shift, StreakState, WorkEntry,
+  AdminMessage, Group, GroupHoro, GroupMemberDay, HoroProfile, IncomeMonth, Me, Message, PayPosition, PayRate, Profession, Shift, StreakState, WorkEntry, GameRun, GameState,
 } from "./types";
 
 function fail(error: { message: string } | null): asserts error is null {
@@ -340,4 +340,41 @@ export async function checkIn(): Promise<StreakState> {
   const { data, error } = await supabase().rpc("check_in");
   fail(error);
   return toStreak(data);
+}
+
+// ------------------------------------------------------------------ Mage Quest
+const GAME_ERRORS: Record<string, string> = {
+  no_energy: "พลังเวทวันนี้หมดแล้ว กลับมาใหม่พรุ่งนี้ หรือเช็กอินรายวันเพื่อรับเพิ่ม",
+  stage_locked: "ด่านนี้ยังไม่เปิด ผ่านด่านก่อนหน้าก่อนนะ",
+  run_expired: "รอบนี้ผ่านไปนานเกินไป ผลไม่ถูกบันทึก",
+  invalid_run: "บันทึกผลรอบนี้ไม่ได้ (ข้อมูลไม่ผ่านการตรวจ)",
+  not_authenticated: "เซสชันหมดอายุ ออกจากระบบแล้วเข้าใหม่อีกครั้ง",
+};
+function gameError(e: { message: string }): Error {
+  const key = Object.keys(GAME_ERRORS).find((k) => e.message.includes(k));
+  return new Error(key ? GAME_ERRORS[key] : e.message);
+}
+const missingFn = (e: { code?: string; message: string }) => e.code === "PGRST202" || /could not find the function/i.test(e.message);
+
+/** null when migration 20261127000000 is not applied yet. */
+export async function getGameState(): Promise<GameState | null> {
+  await ensureSession();
+  const { data, error } = await supabase().rpc("game_state");
+  if (error) { if (missingFn(error)) return null; throw gameError(error); }
+  return data as GameState;
+}
+
+export async function gameStart(cls: string, stage: number): Promise<GameRun> {
+  await ensureSession();
+  const { data, error } = await supabase().rpc("game_start", { p_class: cls, p_stage: stage });
+  if (error) throw gameError(error);
+  return data as GameRun;
+}
+
+/** reactions: ms each wave took, -1 for a miss. The server recomputes score, stars and hearts from them. */
+export async function gameFinish(runId: string, reactions: number[]): Promise<GameState> {
+  await ensureSession();
+  const { data, error } = await supabase().rpc("game_finish", { p_run: runId, p_reactions: reactions });
+  if (error) throw gameError(error);
+  return data as GameState;
 }

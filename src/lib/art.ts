@@ -1,6 +1,6 @@
 // Kippy artwork. Files live in /public/kippy/{mascot,icons}/*.webp (transparent).
 export type Pose = "hello" | "sleep" | "love" | "peek" | "run" | "think" | "cheer" | "done" | "ok" | "sign-ch" | "sign-b" | "sign-d" | "sign-ot" | "rest";
-export type IconName = "arrow-left" | "arrow-right" | "bed" | "bell" | "calendar-check" | "calendar-clock" | "clock-moon" | "clock-plus" | "clock-sun" | "cloud-sun" | "door" | "gear" | "group" | "heart" | "moon" | "profile" | "star" | "sun" | "umbrella" | "wallet";
+export type IconName = "arrow-left" | "arrow-right" | "bed" | "bell" | "calendar-check" | "calendar-clock" | "clock-moon" | "clock-plus" | "clock-sun" | "cloud-sun" | "door" | "gear" | "group" | "hat" | "heart" | "moon" | "profile" | "star" | "sun" | "umbrella" | "wallet";
 
 // Intrinsic pixel sizes [w, h] so the browser can reserve space before the image loads.
 export const POSE_SIZE: Record<Pose, [number, number]> = {
@@ -33,6 +33,7 @@ export const ICON_SIZE: Record<IconName, [number, number]> = {
   "door": [117, 130],
   "gear": [121, 131],
   "group": [143, 97],
+  "hat": [130, 118],
   "heart": [104, 95],
   "moon": [130, 118],
   "profile": [99, 132],

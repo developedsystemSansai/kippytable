@@ -110,6 +110,7 @@ export default function StreakSheet({ streak, onChange, onClose }: Props) {
           <div><dt>ติดต่อกันสูงสุด</dt><dd>{streak.best} วัน</dd></div>
           <div><dt>เช็กอินทั้งหมด</dt><dd>{streak.total} วัน</dd></div>
         </dl>
+        <p className="hint">เช็กอินแล้วได้เล่นเกมนักเวทย์เพิ่ม 2 ครั้งในวันนั้น</p>
       </div>
     </>
   );
