@@ -29,7 +29,7 @@ function savedClass(): MageClass {
 
 type Sheet = { kind: "pick"; stage: number } | { kind: "workshop" } | { kind: "result"; s: GameState } | { kind: "reward"; reward: NonNullable<GameState["reward"]> } | null;
 
-export default function GameTab() {
+export default function GameTab({ onTarot }: { onTarot: () => void }) {
   const [st, setSt] = useState<GameState | null | undefined>(undefined); // undefined = loading, null = not set up on the server
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cls, setCls] = useState<MageClass>("fire");
@@ -142,6 +142,7 @@ export default function GameTab() {
           {energy.left === 0 ? "หมดแล้ว กลับมาใหม่พรุ่งนี้" : `เหลือ ${energy.left} ครั้ง · 1 ด่านใช้ 1 ครั้ง`}
           {!energy.bonus && " · เช็กอินรายวันรับเพิ่ม 2 ครั้ง"}
         </p>
+        {!energy.tarot && <button className="btn g-tarot" onClick={onTarot}>เปิดไพ่ทาโร่วันนี้ รับพลังเวท +2</button>}
         <button className="btn-line" onClick={() => setSheet({ kind: "workshop" })}><Wrench size={16} aria-hidden /> ห้องฝึกสกิล · อัปเกรดการ์ด</button>
       </div>
 

@@ -369,6 +369,12 @@ export async function getGameState(): Promise<GameState | null> {
   return s && s.cards ? s : null; // an old (rune game) state has no card collection: treat as not set up
 }
 
+/** Call when a tarot card is opened: +2 plays, once per Thai day (the server enforces the once). */
+export async function gameBless(): Promise<void> {
+  const { error } = await supabase().rpc("game_bless");
+  if (error) throw new Error(error.message);
+}
+
 export async function gameStart(cls: string, stage: number): Promise<GameRun> {
   await ensureSession();
   const { data, error } = await supabase().rpc("game_start", { p_class: cls, p_stage: stage });

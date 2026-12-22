@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { track } from "@/lib/analytics";
+import { gameBless } from "@/lib/data";
 import { todayISO } from "@/lib/dates";
 import type { Person } from "@/lib/fortune";
 import { shareText } from "@/lib/share";
@@ -59,7 +60,8 @@ function Card({ d, index, label, flipped, onFlip, decision, pre }: { d: Draw; in
 
   function flip() {
     if (flipped) return;
-    setFx(null); onFlip(); setBurst((k) => k + 1);
+    setFx(null); onFlip();
+    gameBless().catch(() => {}); // first card of the day adds game plays setBurst((k) => k + 1);
     try { navigator.vibrate?.(d.card === 16 || d.card === 13 ? [18, 40, 28] : 18); } catch {}
   }
   // holographic tilt: only after the card is face up

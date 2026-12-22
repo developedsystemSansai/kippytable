@@ -167,7 +167,10 @@ export default function FortuneTab() {
   const [shiftLabel, setShiftLabel] = useState<string | null>(null);
   const [streak, setStreak] = useState(1);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<"reading" | "tarot" | "trend">("reading");
+  const [view, setView] = useState<"reading" | "tarot" | "trend">(() => {
+    try { if (sessionStorage.getItem("kippy.tarot")) { sessionStorage.removeItem("kippy.tarot"); return "tarot"; } } catch {}
+    return "reading";
+  });
   // dates whose reveal animation already played in this browser session
   const [seen, setSeen] = useState<string[]>(() => {
     try { return JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? "[]") as string[]; } catch { return []; }

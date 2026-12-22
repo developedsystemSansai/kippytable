@@ -145,7 +145,7 @@ export default function AppShell() {
           {tab === "groups" && <GroupsTab />}
           {tab === "income" && <IncomeTab />}
           {tab === "fortune" && <FortuneTab />}
-          {tab === "game" && <GameTab />}
+          {tab === "game" && <GameTab onTarot={() => { try { sessionStorage.setItem("kippy.tarot", "1"); } catch {} setTab("fortune"); }} />}
           {tab === "me" && <MeTab me={me} />}
         </div>
       </div>

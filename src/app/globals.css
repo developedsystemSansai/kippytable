@@ -895,10 +895,40 @@ button.skill[disabled] { opacity: .5; }
 /* art pack: scene backgrounds, sprite bosses, card emblems */
 .game.battle { background-size: cover; background-position: center top; }
 .sk-art img { width: 100%; height: 100%; object-fit: contain; }
-.enemy.boss-sprite { display: block; aspect-ratio: 1; background-size: 800% 100%; animation: boss-frames 1s steps(8, jump-none) infinite; }
-.bt-enemy .boss-sprite { width: auto; height: 100%; }
-.enemy.boss-sprite[data-state="attack"] { animation: boss-frames .9s steps(8, jump-none) forwards; }
-.enemy.boss-sprite[data-state="hit"] { animation: boss-frames .42s steps(8, jump-none) forwards; }
-.enemy.boss-sprite[data-state="defeat"] { animation: boss-frames 1.2s steps(8, jump-none) forwards; }
-@keyframes boss-frames { from { background-position: 0 0; } to { background-position: 100% 0; } }
-@media (prefers-reduced-motion: reduce) { .enemy.boss-sprite { animation: none !important; } .enemy.boss-sprite[data-state="defeat"] { background-position: 100% 0; } }
+
+/* card emblem has a fixed size so it never covers the card text */
+.sk-art img { width: 26px; height: 26px; border-radius: 50%; }
+.skill[data-size="lg"] .sk-art { height: 56px; justify-self: center; }
+.skill[data-size="lg"] .sk-art img { width: 56px; height: 56px; }
+.skill .sk-name, .skill .sk-text { overflow-wrap: anywhere; line-height: 1.35; }
+
+/* painted monsters: breathe, lunge, recoil, dissolve */
+.enemy.foe { position: relative; display: grid; place-items: center; height: 100%; min-width: 150px; animation: none; }
+.bt-foe-preview .enemy.foe { width: 180px; height: 170px; }
+.bt-enemy:has(.foe) { height: clamp(130px, 25dvh, 230px); }
+.foe img { height: 100%; max-width: 100%; object-fit: contain; position: relative; transform-origin: 50% 100%; filter: drop-shadow(0 0 10px var(--fx)); animation: foe-idle 2.6s ease-in-out infinite; }
+.foe-aura { position: absolute; inset: 62% 4% -6%; border-radius: 50%; border: 2px solid var(--fx); background: radial-gradient(var(--fx), transparent 68%); opacity: .45; animation: foe-aura 2s ease-in-out infinite; }
+.foe i { position: absolute; bottom: 8%; left: calc(8% + var(--i) * 9%); width: 5px; height: 5px; border-radius: 50%; background: var(--fx); box-shadow: 0 0 8px var(--fx); opacity: 0; animation: foe-ember 2.4s linear calc(var(--i) * -.37s) infinite; }
+.foe-ring, .foe-slash { position: absolute; opacity: 0; pointer-events: none; }
+.foe-ring { width: 40%; aspect-ratio: 1; border-radius: 50%; border: 4px solid var(--fx); box-shadow: 0 0 24px var(--fx), inset 0 0 24px var(--fx); }
+.foe-slash { width: 110%; height: 5px; border-radius: 4px; background: linear-gradient(90deg, transparent, #fff, transparent); }
+.enemy.foe[data-state="attack"] { animation: none; } .enemy.foe[data-state="hit"] { animation: none; } .enemy.foe[data-state="defeat"] { animation: none; }
+.foe[data-state="attack"] img { animation: foe-attack .9s cubic-bezier(.3,.8,.3,1); }
+.foe[data-state="attack"] .foe-ring { animation: foe-ring .6s ease-out .3s; }
+.foe[data-state="hit"] img { animation: foe-hit .42s ease-out; }
+.foe[data-state="hit"] .foe-slash { animation: foe-slash .35s ease-out; }
+.foe[data-state="defeat"] img { animation: foe-defeat 1.2s ease-in forwards; }
+.foe[data-state="defeat"] .foe-ring { animation: foe-ring 1s ease-out; }
+.foe[data-state="defeat"] .foe-aura { opacity: 0; animation: none; }
+@keyframes foe-idle { 50% { transform: translateY(-7px) scale(.985, 1.025); } }
+@keyframes foe-aura { 50% { opacity: .8; transform: scale(1.08); } }
+@keyframes foe-ember { 15% { opacity: 1; } 100% { transform: translateY(-120px) scale(.3); opacity: 0; } }
+@keyframes foe-attack { 25% { transform: translateY(-14px) scale(.9) rotate(-4deg); } 50% { transform: translateY(18px) scale(1.3) rotate(3deg); filter: brightness(1.5) drop-shadow(0 0 24px var(--fx)); } }
+@keyframes foe-hit { 20% { transform: translateX(-14px) rotate(-6deg); filter: brightness(3) saturate(0); } 55% { transform: translateX(9px) rotate(3deg); } }
+@keyframes foe-ring { from { opacity: 1; transform: scale(.3); } to { opacity: 0; transform: scale(3); } }
+@keyframes foe-slash { from { opacity: 1; transform: rotate(-35deg) scaleX(.1); } to { opacity: 0; transform: rotate(-35deg) scaleX(1.2); } }
+@keyframes foe-defeat { 15% { filter: brightness(3); } to { opacity: 0; transform: translateY(24px) scale(1.15, .3); filter: blur(8px) brightness(2); } }
+@media (max-height: 700px) { .bt-enemy:has(.foe) { height: 120px; } }
+@media (prefers-reduced-motion: reduce) { .foe img, .foe-aura, .foe i, .foe-ring, .foe-slash { animation: none !important; } .foe[data-state="defeat"] img { opacity: 0; } }
+
+.g-tarot { margin-top: 8px; width: 100%; }

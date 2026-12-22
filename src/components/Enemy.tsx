@@ -1,12 +1,23 @@
-/** Stages that use a sprite boss (8 frames per state) instead of the SVG monster. */
-const BOSS_ART: Record<number, string> = { 5: "shadow_queen", 8: "fire_demon", 10: "ice_dragon", 13: "skeleton_mage", 15: "lightning_bird" };
+import type { CSSProperties } from "react";
+
+/** Stages with painted monsters: [image, element colour]. */
+const FOE_ART: Record<number, [string, string]> = {
+  5: ["queen_shadow", "#c56bff"], 7: ["echo", "#7d8bff"], 8: ["fire", "#ff7a33"], 9: ["queen_frost", "#7fdcff"], 10: ["dragon", "#5fd4ff"],
+  11: ["shaman", "#a45cff"], 12: ["infernal", "#ff5a2a"], 13: ["lich", "#5dff8a"], 15: ["roc", "#ffd84a"],
+};
 
 /** A small monster drawn in SVG. Chapter picks the look, `boss` adds a crown, `state` plays a CSS reaction. */
 export default function Enemy({ stage, chapter, boss, state }: { stage: number; chapter: 1 | 2 | 3; boss: boolean; state: "idle" | "hit" | "attack" | "defeat" }) {
-  const art = BOSS_ART[stage];
+  const art = FOE_ART[stage];
   if (art) {
-    // key restarts the animation whenever the state changes
-    return <span key={state} className="enemy boss-sprite" data-state={state} aria-hidden style={{ backgroundImage: `url(/kippy/game/bosses/${art}-${state}.webp)` }} />;
+    return (
+      <span className="enemy foe" data-state={state} aria-hidden style={{ "--fx": art[1] } as CSSProperties}>
+        <span className="foe-aura" />
+        <img src={`/kippy/game/bosses/${art[0]}.webp`} alt="" draggable={false} />
+        {Array.from({ length: 10 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}
+        <span className="foe-ring" /><span className="foe-slash" />
+      </span>
+    );
   }
   return (
     <svg className="enemy" data-chapter={chapter} data-boss={boss} data-state={state} viewBox="0 0 160 150" aria-hidden>

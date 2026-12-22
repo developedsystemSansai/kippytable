@@ -44,7 +44,7 @@ export type StreakState = {
 };
 
 /** Mage Quest (skill-card battles), as returned by game_state() / game_start() / game_finish() / game_pick() / game_upgrade(). */
-export type GameEnergy = { allowance: number; used: number; left: number; bonus: boolean };
+export type GameEnergy = { allowance: number; used: number; left: number; bonus: boolean; tarot?: boolean };
 export type GameResult = {
   win: boolean; outcome: string; stars: 0 | 1 | 2 | 3; score: number; coins: number; hp: number; maxhp: number; turns: number;
   stage: number; class: string; new_best: boolean; first_clear: boolean; reward: string[]; run_id: string;
