@@ -8,7 +8,8 @@ import {
   type BState, type Element, type Ev, type Levels, type MageClass,
 } from "@/lib/mage";
 import type { GameRun, GameState } from "@/lib/types";
-import Enemy from "./Enemy";
+import Enemy, { FOE_ART } from "./Enemy";
+import { castSpell, type SpellKind } from "@/lib/battleFx";
 import MageFigure from "./MageFigure";
 import SkillCard from "./SkillCard";
 
@@ -45,6 +46,23 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
   const [phase, setPhase] = useState<"play" | "sending" | "error">("play");
   const [error, setError] = useState<string | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
+
+  const fxRef = useRef<HTMLCanvasElement>(null);
+  const stopFx = useRef<() => void>(() => {});
+  // spell from mage to monster (or back); the screen shakes on impact
+  const spell = (kind: SpellKind, from: "me" | "foe", self = false) => {
+    const cv = fxRef.current, root = cv?.parentElement;
+    if (!cv || !root) return;
+    const box = root.getBoundingClientRect();
+    cv.width = box.width; cv.height = box.height;
+    const mid = (sel: string) => { const r = root.querySelector(sel)!.getBoundingClientRect(); return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 }; };
+    const me = mid(".bt-mage"), foePt = mid(".bt-enemy");
+    stopFx.current();
+    stopFx.current = castSpell(cv, kind, from === "me" ? me : foePt, self || from === "foe" ? me : foePt, () => {
+      if (!self) root.animate([{ translate: "0 0" }, { translate: "-7px 3px" }, { translate: "6px -3px" }, { translate: "-3px 1px" }, { translate: "0 0" }], 260);
+    });
+  };
+  useEffect(() => () => stopFx.current(), []);
 
   const busyRef = useRef(false);
   const setBusy = (v: boolean) => { busyRef.current = v; setBusyState(v); };
@@ -103,6 +121,8 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
     setCast((c) => c + 1);
     setCastEl(CARDS[id].el ?? undefined);
     show(ev);
+    // cards that only protect or refill land on the mage
+    spell(CARDS[id].el ?? "arcane", "me", !CARDS[id].fx.some((f) => ["dmg", "burn", "weak", "freeze"].includes(f.op)));
     if (ev.some((e) => e.t === "hit" && e.who === "e")) {
       setEnemy(n.outcome === "win" ? "defeat" : "hit");
       if (n.outcome !== "win") later(() => setEnemy("idle"), 420);
@@ -118,7 +138,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
     setS(n);
     const it = ev.find((e) => e.t === "intent");
     setBanner(it && it.t === "intent" ? `${foe.name}: ${intentText(it.intent)}` : ev.some((e) => e.t === "status" && e.what === "frozen") ? `${foe.name} ถูกแช่แข็ง ข้ามตา` : null);
-    if (ev.some((e) => e.t === "hit" && e.who === "p")) { setEnemy("attack"); setHurt((h) => h + 1); } else if (ev.some((e) => e.t === "burnTick")) setEnemy("hit");
+    if (ev.some((e) => e.t === "hit" && e.who === "p")) { setEnemy("attack"); later(() => spell(FOE_ART[run.stage]?.spell ?? "arcane", "foe"), 300); setHurt((h) => h + 1); } else if (ev.some((e) => e.t === "burnTick")) setEnemy("hit");
     later(() => show(ev), 260);
     later(() => { setEnemy(n.outcome === "win" ? "defeat" : "idle"); setBanner(null); setBusy(false); }, ENEMY_ACT_MS);
     if (n.outcome !== "") finishSoon(n);
@@ -223,6 +243,8 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
         <button className="btn" onClick={onEnd} disabled={!myTurn}>จบเทิร์น</button>
         <span className="bt-pile" aria-label={`กองทิ้ง ${s.discard.length}`}>กองทิ้ง {s.discard.length}</span>
       </div>
+
+      <canvas ref={fxRef} className="bt-fx" aria-hidden />
 
       {ended && phase === "play" && res && (
         <div className="bt-end" role="status" data-win={res.win}>

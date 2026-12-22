@@ -932,3 +932,7 @@ button.skill[disabled] { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .foe img, .foe-aura, .foe i, .foe-ring, .foe-slash { animation: none !important; } .foe[data-state="defeat"] img { opacity: 0; } }
 
 .g-tarot { margin-top: 8px; width: 100%; }
+
+/* mesh-animated monster and spell layer (the warp does the body motion) */
+.foe canvas { height: 128%; aspect-ratio: 1; position: relative; filter: drop-shadow(0 0 9px var(--fx)); }
+.bt-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }

@@ -1,24 +1,24 @@
-import type { CSSProperties } from "react";
+import type { Rig, SpellKind } from "@/lib/battleFx";
+import Monster from "./Monster";
 
-/** Stages with painted monsters: [image, element colour]. */
-const FOE_ART: Record<number, [string, string]> = {
-  5: ["queen_shadow", "#c56bff"], 7: ["echo", "#7d8bff"], 8: ["fire", "#ff7a33"], 9: ["queen_frost", "#7fdcff"], 10: ["dragon", "#5fd4ff"],
-  11: ["shaman", "#a45cff"], 12: ["infernal", "#ff5a2a"], 13: ["lich", "#5dff8a"], 15: ["roc", "#ffd84a"],
+const R = (wing: number, sway: number, flame: number, float: number): Rig => ({ wing, sway, flame, float });
+/** Stages with painted monsters: art, element colour, spell, and how the body moves. */
+export const FOE_ART: Record<number, { art: string; color: string; spell: SpellKind; rig: Rig }> = {
+  5: { art: "queen_shadow", color: "#c56bff", spell: "night", rig: R(0.012, 0.035, 0.008, 0.02) },
+  7: { art: "echo", color: "#7d8bff", spell: "night", rig: R(0.01, 0.03, 0.014, 0.025) },
+  8: { art: "fire", color: "#ff7a33", spell: "fire", rig: R(0.008, 0.01, 0.022, 0) },
+  9: { art: "queen_frost", color: "#7fdcff", spell: "frost", rig: R(0.01, 0.03, 0.003, 0.012) },
+  10: { art: "dragon", color: "#5fd4ff", spell: "frost", rig: R(0.075, 0.012, 0.004, 0.014) },
+  11: { art: "shaman", color: "#a45cff", spell: "night", rig: R(0.012, 0.028, 0.01, 0.01) },
+  12: { art: "infernal", color: "#ff5a2a", spell: "fire", rig: R(0.018, 0.008, 0.02, 0) },
+  13: { art: "lich", color: "#5dff8a", spell: "arcane", rig: R(0.008, 0.022, 0.01, 0.008) },
+  15: { art: "roc", color: "#ffd84a", spell: "storm", rig: R(0.09, 0.008, 0.003, 0.03) },
 };
 
 /** A small monster drawn in SVG. Chapter picks the look, `boss` adds a crown, `state` plays a CSS reaction. */
 export default function Enemy({ stage, chapter, boss, state }: { stage: number; chapter: 1 | 2 | 3; boss: boolean; state: "idle" | "hit" | "attack" | "defeat" }) {
-  const art = FOE_ART[stage];
-  if (art) {
-    return (
-      <span className="enemy foe" data-state={state} aria-hidden style={{ "--fx": art[1] } as CSSProperties}>
-        <span className="foe-aura" />
-        <img src={`/kippy/game/bosses/${art[0]}.webp`} alt="" draggable={false} />
-        {Array.from({ length: 10 }, (_, i) => <i key={i} style={{ "--i": i } as CSSProperties} />)}
-        <span className="foe-ring" /><span className="foe-slash" />
-      </span>
-    );
-  }
+  const foe = FOE_ART[stage];
+  if (foe) return <Monster art={foe.art} color={foe.color} rig={foe.rig} state={state} />;
   return (
     <svg className="enemy" data-chapter={chapter} data-boss={boss} data-state={state} viewBox="0 0 160 150" aria-hidden>
       <ellipse cx="80" cy="138" rx="46" ry="8" className="e-shadow" />
