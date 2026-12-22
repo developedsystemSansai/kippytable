@@ -1,11 +1,10 @@
-import { CARDS, cardText } from "@/lib/mage";
+import { Droplet, Flame, Heart, Layers, Shield, Snowflake, Sword, Swords, TrendingDown, type LucideIcon } from "lucide-react";
+import { CARDS, cardText, type Fx } from "@/lib/mage";
 
-/** Emblem file for a card: nth card of its element picks <element>_0n.svg (neutral cards borrow the demon set). */
-function artOf(id: string) {
-  const el = CARDS[id].el;
-  const same = Object.keys(CARDS).filter((k) => CARDS[k].el === el);
-  return `/kippy/game/cards/${el ?? "demon"}_0${(same.indexOf(id) % 5) + 1}.svg`;
-}
+const ICON: Record<Fx["op"], LucideIcon> = { dmg: Sword, shield: Shield, heal: Heart, burn: Flame, draw: Layers, mana: Droplet, freeze: Snowflake, weak: TrendingDown };
+
+/** A multi-hit attack shows crossed swords. */
+const iconOf = (fx: Fx) => (fx.op === "dmg" && fx.times ? Swords : ICON[fx.op]);
 
 type Props = {
   id: string;
@@ -21,14 +20,27 @@ export default function SkillCard({ id, level = 1, size = "hand", disabled, onCl
   const text = cardText(id, level);
   const body = (
     <>
+      <span className="sk-art" aria-hidden><img src={`/kippy/game/skills/${id}.webp`} alt="" draggable={false} /></span>
       <span className="sk-cost" aria-hidden>{def.cost}</span>
-      <span className="sk-art" aria-hidden><img src={artOf(id)} alt="" draggable={false} /></span>
       <span className="sk-name">{def.name}</span>
-      <span className="sk-text">{text}</span>
+      <span className="sk-fx" aria-hidden>
+        {def.fx.map((fx, i) => {
+          const Icon = iconOf(fx);
+          const bonus = fx.op === "dmg" ? fx.bonus : undefined;
+          const If = bonus?.if === "burn" ? Flame : Snowflake;
+          return (
+            <span key={i} data-op={fx.op}>
+              <Icon />
+              {"v" in fx && fx.v && <b>{fx.v[level - 1]}{fx.op === "dmg" && fx.times ? `×${fx.times}` : ""}</b>}
+              {bonus && <small>+{bonus.v[level - 1]}<If /></small>}
+            </span>
+          );
+        })}
+      </span>
       <span className="sk-lv" aria-hidden>{[1, 2, 3].map((k) => <i key={k} data-on={level >= k} />)}</span>
     </>
   );
-  const common = { className: "skill", "data-el": def.el ?? "none", "data-size": size } as const;
+  const common = { className: "skill", "data-el": def.el ?? "none", "data-size": size, title: text } as const;
   const label = `${def.name} ค่ามานา ${def.cost} เลเวล ${level} ${text}`;
   return onClick
     ? <button type="button" {...common} disabled={disabled} aria-label={label} onClick={onClick}>{body}</button>
