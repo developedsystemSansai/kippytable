@@ -1,18 +1,20 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Crown, Lock, Star, X } from "lucide-react";
+import { Crown, Gem, Gift, Lock, Star, Wrench, X } from "lucide-react";
 import { gameStart, getGameState } from "@/lib/data";
 import { track } from "@/lib/analytics";
 import {
-  CHAPTERS, CLASS_INFO, ELEMENTS, ELEMENT_NAME, ENEMY_NAMES, LEVEL_TITLES, STAGE_COUNT,
-  classLevel, nextLevelXp, stageCfg, type MageClass,
+  CHAPTERS, CLASSES, CLASS_INFO, ELEMENTS, ENEMIES, LEVEL_TITLES, STAGE_COUNT, classLevel, deckFor, intentText, nextLevelXp, stageInfo,
+  type MageClass,
 } from "@/lib/mage";
 import type { GameRun, GameState } from "@/lib/types";
 import Mascot from "./Mascot";
 import MageBattle from "./MageBattle";
 import MageFigure from "./MageFigure";
+import RewardPicker from "./RewardPicker";
 import { Rune } from "./runes";
+import Workshop from "./Workshop";
 
 const CLASS_KEY = "kippy_mage_class";
 const isClass = (v: unknown): v is MageClass => typeof v === "string" && (ELEMENTS as readonly string[]).includes(v);
@@ -25,15 +27,16 @@ function savedClass(): MageClass {
   return "fire";
 }
 
+type Sheet = { kind: "pick"; stage: number } | { kind: "workshop" } | { kind: "result"; s: GameState } | { kind: "reward"; reward: NonNullable<GameState["reward"]> } | null;
+
 export default function GameTab() {
   const [st, setSt] = useState<GameState | null | undefined>(undefined); // undefined = loading, null = not set up on the server
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cls, setCls] = useState<MageClass>("fire");
-  const [picking, setPicking] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [battle, setBattle] = useState<{ run: GameRun; cls: MageClass } | null>(null);
-  const [result, setResult] = useState<GameState | null>(null);
   const triedClass = useRef(false);
 
   const load = useCallback(() => {
@@ -59,8 +62,7 @@ export default function GameTab() {
       const run = await gameStart(cls, stage);
       track("game_start", { stage, cls });
       setSt(run.state);
-      setPicking(null);
-      setResult(null);
+      setSheet(null);
       setBattle({ run, cls });
     } catch (e) {
       setStartError(e instanceof Error ? e.message : "error");
@@ -72,12 +74,15 @@ export default function GameTab() {
   const onDone = useCallback((s: GameState) => {
     setSt(s);
     setBattle(null);
-    setResult(s);
+    setSheet({ kind: "result", s });
   }, []);
 
-  if (battle) {
+  if (battle && st) {
     // portal: the tab view animates with a transform, which would make `position: fixed` relative to it
-    return createPortal(<MageBattle run={battle.run} cls={battle.cls} onQuit={() => { setBattle(null); load(); }} onDone={onDone} />, document.body);
+    return createPortal(
+      <MageBattle run={battle.run} cls={battle.cls} levels={st.cards} owned={st.owned} onQuit={() => { setBattle(null); load(); }} onDone={onDone} />,
+      document.body,
+    );
   }
 
   if (loadError) {
@@ -105,19 +110,26 @@ export default function GameTab() {
   const classStat = (c: MageClass) => st.classes.find((x) => x.class === c);
   const cleared = st.profile.cleared;
   const energy = st.energy;
-  const info = CLASS_INFO[cls];
   const lv = classLevel(classStat(cls)?.xp ?? 0);
+  const close = () => setSheet(null);
 
   return (
     <section className="game-tab game">
       <div className="g-hero">
         <div className="g-hero-fig"><MageFigure cls={cls} /></div>
         <div className="g-hero-info">
-          <p className="g-kicker">{info.name} · {LEVEL_TITLES[lv - 1]}</p>
+          <p className="g-kicker">{CLASS_INFO[cls].name} · {LEVEL_TITLES[lv - 1]}</p>
           <p className="g-total">{st.profile.total_score.toLocaleString("th-TH")}</p>
           <p className="g-sub">แต้มสะสม · ดาว {st.profile.stars}/{STAGE_COUNT * 3}</p>
+          <p className="g-sub"><Gem size={13} aria-hidden /> {st.profile.coins.toLocaleString("th-TH")} ผลึกเวท</p>
         </div>
       </div>
+
+      {st.reward && (
+        <button className="g-pending" onClick={() => st.reward && setSheet({ kind: "reward", reward: st.reward })}>
+          <Gift size={20} aria-hidden /> <span><strong>มีการ์ดรางวัลรอรับ</strong><small>จากด่าน {st.reward.stage}</small></span>
+        </button>
+      )}
 
       <div className="g-energy">
         <div>
@@ -130,6 +142,7 @@ export default function GameTab() {
           {energy.left === 0 ? "หมดแล้ว กลับมาใหม่พรุ่งนี้" : `เหลือ ${energy.left} ครั้ง · 1 ด่านใช้ 1 ครั้ง`}
           {!energy.bonus && " · เช็กอินรายวันรับเพิ่ม 2 ครั้ง"}
         </p>
+        <button className="btn-line" onClick={() => setSheet({ kind: "workshop" })}><Wrench size={16} aria-hidden /> ห้องฝึกสกิล · อัปเกรดการ์ด</button>
       </div>
 
       {CHAPTERS.map((ch) => (
@@ -138,14 +151,14 @@ export default function GameTab() {
           <p className="muted">{ch.blurb}</p>
           <ol className="g-stages">
             {Array.from({ length: 5 }, (_, i) => (ch.id - 1) * 5 + i + 1).map((n) => {
-              const c = stageCfg(n);
+              const c = stageInfo(n);
               const b = stars.get(n);
               const locked = n > cleared + 1;
               return (
                 <li key={n}>
                   <button className="g-node" data-done={!!b} data-next={n === cleared + 1} data-boss={c.boss} disabled={locked}
-                    aria-label={`ด่าน ${n} ${ENEMY_NAMES[n - 1]}${locked ? " ยังไม่เปิด" : b ? ` ${b.stars} ดาว` : ""}`}
-                    onClick={() => { setStartError(null); setPicking(n); }}>
+                    aria-label={`ด่าน ${n} ${ENEMIES[n - 1].name}${locked ? " ยังไม่เปิด" : b ? ` ${b.stars} ดาว` : ""}`}
+                    onClick={() => { setStartError(null); setSheet({ kind: "pick", stage: n }); }}>
                     {locked ? <Lock size={18} aria-hidden /> : c.boss ? <Crown size={22} aria-hidden /> : <span>{n}</span>}
                   </button>
                   <span className="g-stars" aria-hidden>
@@ -186,22 +199,26 @@ export default function GameTab() {
         </ul>
       </div>
 
-      {picking !== null && createPortal(
+      {sheet && createPortal(
         <>
-          <div className="backdrop" onClick={() => setPicking(null)} />
-          <div className="sheet game" role="dialog" aria-modal="true" aria-label={`ด่าน ${picking}`}>
-            <PrePick stage={picking} cls={cls} onClass={pickClass} energyLeft={energy.left} starting={starting} error={startError}
-              stats={st} onStart={() => start(picking)} onClose={() => setPicking(null)} />
-          </div>
-        </>,
-        document.body,
-      )}
-
-      {result?.result && createPortal(
-        <>
-          <div className="backdrop" onClick={() => setResult(null)} />
-          <div className="sheet game g-result" role="dialog" aria-modal="true" aria-label="ผลการต่อสู้">
-            <ResultView s={result} onClose={() => setResult(null)} onNext={(stage) => { setResult(null); setStartError(null); setPicking(stage); }} />
+          <div className="backdrop" onClick={close} />
+          <div className="sheet game" role="dialog" aria-modal="true" aria-label="เกม">
+            {sheet.kind === "pick" && (
+              <PrePick stage={sheet.stage} cls={cls} onClass={pickClass} energyLeft={energy.left} starting={starting} error={startError}
+                st={st} onStart={() => start(sheet.stage)} onClose={close} />
+            )}
+            {sheet.kind === "workshop" && <Workshop st={st} cls={cls} onState={setSt} onClose={close} />}
+            {sheet.kind === "result" && sheet.s.result && (
+              <ResultView s={sheet.s} onState={setSt} onClose={close}
+                onNext={(stage) => { setStartError(null); setSheet({ kind: "pick", stage }); }} />
+            )}
+            {sheet.kind === "reward" && (
+              <>
+                <div className="streak-head"><h2>การ์ดรางวัลจากด่าน {sheet.reward.stage}</h2><button className="icon-btn" aria-label="ปิด" onClick={close}><X size={20} aria-hidden /></button></div>
+                <RewardPicker runId={sheet.reward.run_id} offer={sheet.reward.offer} onState={setSt} />
+                <button className="btn-line" onClick={close}>ปิด</button>
+              </>
+            )}
           </div>
         </>,
         document.body,
@@ -210,24 +227,24 @@ export default function GameTab() {
   );
 }
 
-function PrePick({ stage, cls, onClass, energyLeft, starting, error, stats, onStart, onClose }: {
+function PrePick({ stage, cls, onClass, energyLeft, starting, error, st, onStart, onClose }: {
   stage: number; cls: MageClass; onClass: (c: MageClass) => void; energyLeft: number; starting: boolean; error: string | null;
-  stats: GameState; onStart: () => void; onClose: () => void;
+  st: GameState; onStart: () => void; onClose: () => void;
 }) {
-  const c = stageCfg(stage);
-  const sel = CLASS_INFO[cls];
-  const lim = Math.round((c.limitMs * (cls === "frost" ? 1.25 : 1)) / 100) / 10;
+  const foe = ENEMIES[stage - 1];
+  const info = stageInfo(stage);
+  const deckSize = deckFor(cls, st.owned).length;
   return (
     <>
       <div className="streak-head">
-        <h2>ด่าน {stage} · {ENEMY_NAMES[stage - 1]}{c.boss ? " (บอส)" : ""}</h2>
+        <h2>ด่าน {stage} · {foe.name}{info.boss ? " (บอส)" : ""}</h2>
         <button className="icon-btn" aria-label="ปิด" onClick={onClose}><X size={20} aria-hidden /></button>
       </div>
-      <p className="muted">{c.waves} คลื่น · คาถา {c.len} รูนต่อคลื่น · {lim} วินาทีต่อคลื่น · ธาตุ {c.elems.map((e) => ELEMENT_NAME[e]).join(" ")}</p>
-      <p className="g-how">ศัตรูจะแสดงลำดับรูน กดรูนตามลำดับให้ทันเวลา กดผิดหรือช้าไปเสียหัวใจ 1 ดวง</p>
+      <p className="muted">ศัตรู {foe.hp} HP · ท่าที่วนซ้ำ: {foe.pattern.map((p) => intentText(p)).join(" → ")}</p>
+      <p className="g-how">สู้ด้วยการ์ดสกิล มานา 3 ต่อเทิร์น ดูท่าของศัตรูก่อนแล้วเลือกว่าจะรุกหรือรับ ก่อนเริ่มได้เลือกพร 1 ใน 3</p>
       <div role="radiogroup" aria-label="เลือกอาชีพ" className="g-pick">
         {ELEMENTS.map((e) => {
-          const lv = classLevel(stats.classes.find((x) => x.class === e)?.xp ?? 0);
+          const lv = classLevel(st.classes.find((x) => x.class === e)?.xp ?? 0);
           return (
             <button key={e} role="radio" aria-checked={cls === e} data-on={cls === e} className="g-pick-btn" onClick={() => onClass(e)}>
               <span className="g-badge" data-cls={e}><Rune e={e} size={22} /></span>
@@ -237,7 +254,7 @@ function PrePick({ stage, cls, onClass, energyLeft, starting, error, stats, onSt
           );
         })}
       </div>
-      <p className="g-perk"><strong>{sel.name}</strong> · {sel.perk}</p>
+      <p className="g-perk"><strong>{CLASS_INFO[cls].name}</strong> · {CLASS_INFO[cls].perk} · HP {CLASSES[cls].hp} · สำรับ {deckSize} ใบ</p>
       <button className="btn" onClick={onStart} disabled={starting || energyLeft <= 0}>
         {energyLeft <= 0 ? "พลังเวทหมดแล้ว" : starting ? "กำลังเข้าด่าน…" : "เริ่มต่อสู้ (ใช้พลังเวท 1)"}
       </button>
@@ -246,31 +263,33 @@ function PrePick({ stage, cls, onClass, energyLeft, starting, error, stats, onSt
   );
 }
 
-function ResultView({ s, onClose, onNext }: { s: GameState; onClose: () => void; onNext: (stage: number) => void }) {
+function ResultView({ s, onState, onClose, onNext }: { s: GameState; onState: (s: GameState) => void; onClose: () => void; onNext: (stage: number) => void }) {
   const r = s.result!;
-  const canNext = r.passed && r.stage < STAGE_COUNT && s.energy.left > 0;
+  const [cur, setCur] = useState(s);
+  const [offered] = useState(s.reward && s.reward.run_id === r.run_id ? s.reward : null); // kept so the picker can show its confirmation
+  const pending = !!cur.reward && cur.reward.run_id === r.run_id;
+  const canNext = r.win && r.stage < STAGE_COUNT && cur.energy.left > 0 && !pending;
   return (
     <>
       <div className="streak-head">
-        <h2>{r.passed ? "ผ่านด่าน!" : "พ่ายแพ้"}</h2>
+        <h2>{r.win ? "ผ่านด่าน!" : r.outcome === "timeout" ? "หมดเวลา" : "พ่ายแพ้"}</h2>
         <button className="icon-btn" aria-label="ปิด" onClick={onClose}><X size={20} aria-hidden /></button>
       </div>
       <div className="g-res">
-        <Mascot pose={r.passed ? "cheer" : "think"} size={90} />
+        <Mascot pose={r.win ? "cheer" : "think"} size={84} />
         <div className="g-res-stars" aria-label={`${r.stars} ดาว`}>
-          {[1, 2, 3].map((k) => <Star key={k} size={34} data-on={r.stars >= k} fill={r.stars >= k ? "currentColor" : "none"} style={{ animationDelay: `${k * 140}ms` }} />)}
+          {[1, 2, 3].map((k) => <Star key={k} size={32} data-on={r.stars >= k} fill={r.stars >= k ? "currentColor" : "none"} style={{ animationDelay: `${k * 140}ms` }} />)}
         </div>
         <p className="g-res-score">{r.score.toLocaleString("th-TH")}</p>
         <p className="muted">
-          {r.passed
-            ? r.misses === 0 ? "ไม่พลาดเลย!" : `พลาด ${r.misses} ครั้ง`
-            : "ครั้งหน้าเอาใหม่ ได้แต้มจากคลื่นที่ผ่านไปแล้ว"}
-          {r.new_best && r.passed && " · สถิติใหม่ของด่านนี้"}
+          {r.win ? `เหลือ HP ${r.hp}/${r.maxhp} · ${r.turns} เทิร์น` : "ครั้งหน้าเอาใหม่ อัปเกรดการ์ดที่ห้องฝึกสกิลแล้วกลับมาสู้"}
+          {r.new_best && r.win && " · สถิติใหม่ของด่านนี้"}
         </p>
-        <p className="hint">แต้มสะสมรวม {s.profile.total_score.toLocaleString("th-TH")} · พลังเวทเหลือ {s.energy.left}</p>
+        <p className="g-gain"><Gem size={16} aria-hidden /> +{r.coins} ผลึกเวท</p>
       </div>
+      {offered && <RewardPicker runId={offered.run_id} offer={offered.offer} onState={(n) => { setCur(n); onState(n); }} />}
       {canNext && <button className="btn" onClick={() => onNext(r.stage + 1)}>ด่านถัดไป</button>}
-      {!canNext && s.energy.left > 0 && <button className="btn" onClick={() => onNext(r.stage)}>{r.passed ? "เล่นด่านนี้ซ้ำ" : "ลองอีกครั้ง"}</button>}
+      {!pending && !canNext && cur.energy.left > 0 && <button className="btn" onClick={() => onNext(r.stage)}>{r.win ? "เล่นด่านนี้ซ้ำ" : "ลองอีกครั้ง"}</button>}
       <button className="btn-line" onClick={onClose}>กลับแผนที่</button>
     </>
   );

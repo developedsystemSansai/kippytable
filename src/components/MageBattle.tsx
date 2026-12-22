@@ -1,213 +1,250 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Heart, X } from "lucide-react";
+import { Flame, Heart, Shield, Snowflake, Sword, Swords, TrendingUp, X, Zap } from "lucide-react";
 import { gameFinish } from "@/lib/data";
 import { track } from "@/lib/analytics";
-import { ELEMENT_NAME, ENEMY_NAMES, classCfg, makeWaves, stageCfg, waveLimitMs, waveScore, type Element, type MageClass } from "@/lib/mage";
+import {
+  BOONS, CARDS, ENEMIES, RULES, boonOffer, canPlay, endTurn, intentText, levelOf, newBattle, nextIntent, play, resultOf, stageInfo,
+  type BState, type Element, type Ev, type Levels, type MageClass,
+} from "@/lib/mage";
 import type { GameRun, GameState } from "@/lib/types";
 import Enemy from "./Enemy";
 import MageFigure from "./MageFigure";
-import { Rune } from "./runes";
+import SkillCard from "./SkillCard";
 
-type Phase = "ready" | "wave" | "gap" | "sending" | "error";
-const READY_MS = 1100;
-const GAP_MS = 520;
+type Float = { id: number; who: "e" | "p"; text: string; kind: "dmg" | "block" | "heal" | "shield" | "burn" | "info" };
+type Props = { run: GameRun; cls: MageClass; levels: Levels; owned: string[]; onQuit: () => void; onDone: (s: GameState) => void };
 
-type Props = { run: GameRun; cls: MageClass; onQuit: () => void; onDone: (s: GameState) => void };
+const ENEMY_ACT_MS = 950;
 
-export default function MageBattle({ run, cls, onQuit, onDone }: Props) {
-  const cfg = useMemo(() => stageCfg(run.stage), [run.stage]);
-  const cc = useMemo(() => classCfg(cls), [cls]);
-  const waves = useMemo(() => makeWaves(run.seed, run.stage), [run.seed, run.stage]);
-  const limit = waveLimitMs(run.stage, cls);
+function IntentIcon({ kind }: { kind: string }) {
+  switch (kind) {
+    case "atk": return <Sword size={20} aria-hidden />;
+    case "multi": return <Swords size={20} aria-hidden />;
+    case "shield": return <Shield size={20} aria-hidden />;
+    case "heal": return <Heart size={20} aria-hidden />;
+    default: return <TrendingUp size={20} aria-hidden />;
+  }
+}
 
-  const [phase, setPhase] = useState<Phase>("ready");
-  const [w, setW] = useState(0);
-  const [idx, setIdx] = useState(0);
-  const [hearts, setHearts] = useState(cc.hearts);
-  const [score, setScore] = useState(0);
-  const [cast, setCast] = useState(0);
-  const [hurt, setHurt] = useState(0);
+export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: Props) {
+  const info = stageInfo(run.stage);
+  const foe = ENEMIES[run.stage - 1];
+  const offer = useMemo(() => boonOffer(run.seed), [run.seed]);
+
+  const [s, setS] = useState<BState | null>(null);
+  const [floats, setFloats] = useState<Float[]>([]);
   const [enemy, setEnemy] = useState<"idle" | "hit" | "attack" | "defeat">("idle");
-  const [confirmQuit, setConfirmQuit] = useState(false);
+  const [cast, setCast] = useState(0);
+  const [castEl, setCastEl] = useState<Element | undefined>();
+  const [hurt, setHurt] = useState(0);
+  const [banner, setBanner] = useState<string | null>(null);
+  const [busy, setBusyState] = useState(false);
+  const [phase, setPhase] = useState<"play" | "sending" | "error">("play");
   const [error, setError] = useState<string | null>(null);
+  const [confirmQuit, setConfirmQuit] = useState(false);
 
-  const reactions = useRef<number[]>([]);
-  const heartsRef = useRef(cc.hearts);
-  const chain = useRef(0);
-  const t0 = useRef(0);
-  const barRef = useRef<HTMLSpanElement>(null);
-  const phaseRef = useRef<Phase>("ready");
-  const wRef = useRef(0);
-  const idxRef = useRef(0);
+  const busyRef = useRef(false);
+  const setBusy = (v: boolean) => { busyRef.current = v; setBusyState(v); };
+  const fid = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = useCallback((fn: () => void, ms: number) => { timers.current.push(setTimeout(fn, ms)); }, []);
+  useEffect(() => { const ts = timers.current; return () => ts.forEach(clearTimeout); }, []);
 
-  const setPh = (p: Phase) => { phaseRef.current = p; setPhase(p); };
+  const addFloat = useCallback((f: Omit<Float, "id">) => {
+    const id = ++fid.current;
+    setFloats((x) => [...x, { ...f, id }]);
+    later(() => setFloats((x) => x.filter((y) => y.id !== id)), 1100);
+  }, [later]);
 
-  const send = useCallback(async () => {
-    setPh("sending");
+  const show = useCallback((ev: Ev[]) => {
+    for (const e of ev) {
+      if (e.t === "hit") {
+        if (e.blocked > 0 && e.n === 0) addFloat({ who: e.who, text: `บล็อก ${e.blocked}`, kind: "block" });
+        else addFloat({ who: e.who, text: `-${e.n}`, kind: "dmg" });
+      } else if (e.t === "shield") addFloat({ who: e.who, text: `+${e.n} เกราะ`, kind: "shield" });
+      else if (e.t === "heal" && e.n > 0) addFloat({ who: e.who, text: `+${e.n}`, kind: "heal" });
+      else if (e.t === "burn") addFloat({ who: "e", text: `ไฟ +${e.n}`, kind: "burn" });
+      else if (e.t === "burnTick") addFloat({ who: "e", text: `-${e.n}`, kind: "burn" });
+      else if (e.t === "status") addFloat({ who: "e", text: e.what === "freeze" ? "แช่แข็ง" : e.what === "weak" ? "อ่อนแรง" : e.what === "frozen" ? "ข้ามตา!" : "โกรธ!", kind: "info" });
+    }
+  }, [addFloat]);
+
+  const send = useCallback(async (log: number[]) => {
+    setPhase("sending");
     setError(null);
     try {
-      const state = await gameFinish(run.run_id, reactions.current);
-      track("game_finish", { stage: run.stage, cls, passed: state.result?.passed ? 1 : 0, score: state.result?.score ?? 0 });
+      const state = await gameFinish(run.run_id, log);
+      track("game_finish", { stage: run.stage, cls, win: state.result?.win ? 1 : 0, score: state.result?.score ?? 0 });
       onDone(state);
     } catch (e) {
       setError(e instanceof Error ? e.message : "error");
-      setPh("error");
+      setPhase("error");
     }
   }, [run.run_id, run.stage, cls, onDone]);
 
-  const startWave = useCallback((n: number) => {
-    wRef.current = n; idxRef.current = 0;
-    setW(n); setIdx(0); setEnemy("idle");
-    t0.current = performance.now();
-    setPh("wave");
-  }, []);
+  const finishSoon = useCallback((n: BState) => {
+    later(() => send(n.log), n.outcome === "win" ? 1300 : 1100);
+  }, [later, send]);
 
-  const endWave = useCallback((failedStage: boolean) => {
-    setPh("gap");
-    if (failedStage) { setEnemy("attack"); later(send, 900); return; }
-    const next = wRef.current + 1;
-    if (next >= cfg.waves) { setEnemy("defeat"); later(send, 800); return; }
-    later(() => startWave(next), GAP_MS);
-  }, [cfg.waves, later, send, startWave]);
+  function chooseBoon(pick: number) {
+    setS(newBattle({ cls, stage: run.stage, seed: run.seed, levels, owned, pick }));
+  }
 
-  const miss = useCallback(() => {
-    reactions.current.push(-1);
-    heartsRef.current -= 1;
-    chain.current = 0;
-    setHearts(heartsRef.current);
-    setHurt((h) => h + 1);
-    setEnemy("attack");
-    endWave(heartsRef.current <= 0);
-  }, [endWave]);
-
-  const clear = useCallback(() => {
-    const ms = Math.round(performance.now() - t0.current);
-    reactions.current.push(ms);
-    chain.current += 1;
-    if (cc.heal && chain.current % 4 === 0 && heartsRef.current < cc.hearts) {
-      heartsRef.current += 1;
-      setHearts(heartsRef.current);
-    }
-    setScore((s) => s + waveScore(run.stage, cls, ms));
+  function onPlay(slot: number) {
+    if (!s || busyRef.current || s.outcome !== "" || phase !== "play") return;
+    const n = structuredClone(s);
+    const id = n.hand[slot];
+    const ev = play(n, slot);
+    if (!ev) return;
+    setS(n);
     setCast((c) => c + 1);
-    setEnemy("hit");
-    endWave(false);
-  }, [cc.heal, cc.hearts, cls, endWave, run.stage]);
+    setCastEl(CARDS[id].el ?? undefined);
+    show(ev);
+    if (ev.some((e) => e.t === "hit" && e.who === "e")) {
+      setEnemy(n.outcome === "win" ? "defeat" : "hit");
+      if (n.outcome !== "win") later(() => setEnemy("idle"), 420);
+    }
+    if (n.outcome !== "") finishSoon(n);
+  }
 
-  const press = useCallback((e: Element) => {
-    if (phaseRef.current !== "wave") return;
-    const seq = waves[wRef.current];
-    if (e !== seq[idxRef.current]) { miss(); return; }
-    idxRef.current += 1;
-    setIdx(idxRef.current);
-    if (idxRef.current >= seq.length) clear();
-  }, [waves, miss, clear]);
+  function onEnd() {
+    if (!s || busyRef.current || s.outcome !== "" || phase !== "play") return;
+    setBusy(true);
+    const n = structuredClone(s);
+    const ev = endTurn(n);
+    setS(n);
+    const it = ev.find((e) => e.t === "intent");
+    setBanner(it && it.t === "intent" ? `${foe.name}: ${intentText(it.intent)}` : ev.some((e) => e.t === "status" && e.what === "frozen") ? `${foe.name} ถูกแช่แข็ง ข้ามตา` : null);
+    if (ev.some((e) => e.t === "hit" && e.who === "p")) { setEnemy("attack"); setHurt((h) => h + 1); } else if (ev.some((e) => e.t === "burnTick")) setEnemy("hit");
+    later(() => show(ev), 260);
+    later(() => { setEnemy(n.outcome === "win" ? "defeat" : "idle"); setBanner(null); setBusy(false); }, ENEMY_ACT_MS);
+    if (n.outcome !== "") finishSoon(n);
+  }
 
-  // intro, then the first wave
+  // keyboard: 1-9 play a card, Enter ends the turn
   useEffect(() => {
-    later(() => startWave(0), READY_MS);
-    const ts = timers.current;
-    return () => { ts.forEach(clearTimeout); };
-  }, [later, startWave]);
-
-  // wave clock: drives the bar and calls a miss when time runs out
-  useEffect(() => {
-    if (phase !== "wave") return;
-    let raf = 0;
-    const tick = () => {
-      const used = performance.now() - t0.current;
-      if (barRef.current) barRef.current.style.transform = `scaleX(${Math.max(0, 1 - used / limit)})`;
-      if (used >= limit) { miss(); return; }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [phase, w, limit, miss]);
-
-  // keyboard: 1..5 press the rune buttons
-  useEffect(() => {
-    const k = (ev: KeyboardEvent) => {
-      const n = Number(ev.key);
-      if (n >= 1 && n <= cfg.elems.length) press(cfg.elems[n - 1]);
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Enter") { e.preventDefault(); onEnd(); return; }
+      const n = Number(e.key);
+      if (n >= 1 && n <= 9) onPlay(n - 1);
     };
     document.addEventListener("keydown", k);
     return () => document.removeEventListener("keydown", k);
-  }, [cfg.elems, press]);
+  });
 
-  const seq = waves[Math.min(w, waves.length - 1)];
-  const active = phase === "wave";
-
-  return (
-    <div className="game battle" role="dialog" aria-modal="true" aria-label={`ด่าน ${run.stage}`} data-ch={cfg.chapter}>
-      <div className="bt-top">
-        <button className="bt-x" aria-label="ออกจากด่าน" onClick={() => setConfirmQuit(true)}><X size={20} aria-hidden /></button>
-        <div className="bt-title"><strong>ด่าน {run.stage}</strong><span>{ENEMY_NAMES[run.stage - 1]}</span></div>
-        <div className="bt-hearts" aria-label={`หัวใจ ${hearts}`}>
-          {Array.from({ length: cc.hearts }, (_, i) => <Heart key={i} size={18} data-on={i < hearts} fill={i < hearts ? "currentColor" : "none"} aria-hidden />)}
+  // ---- boon pick (before the fight)
+  if (!s) {
+    return (
+      <div className="game battle" role="dialog" aria-modal="true" aria-label="เลือกพร" data-ch={info.chapter}>
+        <div className="bt-top">
+          <button className="bt-x" aria-label="ออกจากด่าน" onClick={onQuit}><X size={20} aria-hidden /></button>
+          <div className="bt-title"><strong>ด่าน {run.stage} · {foe.name}</strong><span>เลือกพร 1 อย่างก่อนสู้</span></div>
+        </div>
+        <ul className="bt-boons">
+          {offer.map((b, i) => (
+            <li key={b}>
+              <button className="bt-boon" onClick={() => chooseBoon(i)}>
+                <strong>{BOONS[b].name}</strong>
+                <span>{BOONS[b].text}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="bt-foe-preview">
+          <Enemy chapter={info.chapter} boss={info.boss} state="idle" />
+          <p>ศัตรู {foe.hp} HP · ท่าที่วนซ้ำ: {foe.pattern.map((p) => intentText(p)).join(" → ")}</p>
         </div>
       </div>
+    );
+  }
 
-      <div className="bt-stats">
-        <span>คลื่น {Math.min(w + 1, cfg.waves)}/{cfg.waves}</span>
-        <span className="bt-score">{score.toLocaleString("th-TH")}</span>
+  const it = nextIntent(s);
+  const maxMana = RULES.mana + (s.turn === 1 ? s.mana1 : 0);
+  const ended = s.outcome !== "";
+  const res = ended ? resultOf(s) : null;
+  const myTurn = !ended && !busy && phase === "play";
+
+  return (
+    <div className="game battle" role="dialog" aria-modal="true" aria-label={`ด่าน ${run.stage}`} data-ch={info.chapter}>
+      <div className="bt-top">
+        <button className="bt-x" aria-label="ออกจากด่าน" onClick={() => setConfirmQuit(true)}><X size={20} aria-hidden /></button>
+        <div className="bt-title"><strong>ด่าน {run.stage} · {foe.name}</strong><span>เทิร์น {Math.min(s.turn, RULES.turnCap)}/{RULES.turnCap}</span></div>
       </div>
 
-      <div className="bt-enemy">
-        <Enemy chapter={cfg.chapter} boss={cfg.boss} state={enemy} />
+      <div className="bt-foe">
+        <div className="bt-intent" data-kind={s.eFreeze ? "freeze" : it[0]} aria-label={`ศัตรูจะ ${s.eFreeze ? "ข้ามตา" : intentText(it)}`}>
+          {s.eFreeze ? <Snowflake size={20} aria-hidden /> : <IntentIcon kind={it[0]} />}
+          <span>{s.eFreeze ? "แช่แข็ง ข้ามตา" : intentText(it)}</span>
+        </div>
+        <div className="bt-enemy"><Enemy chapter={info.chapter} boss={info.boss} state={enemy} /></div>
+        <div className="bt-hp" data-who="e" aria-label={`ศัตรู ${Math.max(0, s.eHp)} จาก ${s.eMax}`}>
+          <span style={{ width: `${Math.max(0, (s.eHp / s.eMax) * 100)}%` }} />
+          <b>{Math.max(0, s.eHp)}/{s.eMax}</b>
+          {s.eShield > 0 && <em><Shield size={12} aria-hidden /> {s.eShield}</em>}
+        </div>
+        <div className="bt-status">
+          {s.eBurn > 0 && <span data-k="burn"><Flame size={13} aria-hidden /> {s.eBurn}</span>}
+          {s.eFreeze && <span data-k="freeze"><Snowflake size={13} aria-hidden /> แช่แข็ง</span>}
+          {s.eWeak && <span data-k="weak">อ่อนแรง</span>}
+          {s.eStr > 0 && <span data-k="str"><Zap size={13} aria-hidden /> +{s.eStr}</span>}
+        </div>
+        <div className="bt-floats" aria-hidden>{floats.filter((f) => f.who === "e").map((f) => <i key={f.id} data-kind={f.kind}>{f.text}</i>)}</div>
+        {banner && <p className="bt-banner" role="status">{banner}</p>}
       </div>
 
-      <div className="bt-seq" aria-live="polite">
-        {phase === "ready" ? (
-          <p className="bt-ready">เตรียมตัว…</p>
-        ) : (
-          <>
-            <ol className="bt-runes" aria-label="คาถาที่ต้องร่าย">
-              {seq.map((e, i) => (
-                <li key={`${w}-${i}`} data-state={i < idx ? "done" : i === idx && active ? "now" : "todo"}>
-                  {i < idx ? <Check size={22} strokeWidth={3} aria-hidden /> : <Rune e={e} size={26} />}
-                  <span className="sr">{ELEMENT_NAME[e]}</span>
-                </li>
-              ))}
-            </ol>
-            <div className="bt-bar" aria-hidden><span ref={barRef} /></div>
-          </>
-        )}
+      <div className="bt-me">
+        <div className="bt-mage"><MageFigure cls={cls} cast={cast} hurt={hurt} power={castEl} /></div>
+        <div className="bt-self">
+          <div className="bt-hp" data-who="p" aria-label={`พลังชีวิต ${s.hp} จาก ${s.maxHp}`}>
+            <span style={{ width: `${Math.max(0, (s.hp / s.maxHp) * 100)}%` }} />
+            <b>{Math.max(0, s.hp)}/{s.maxHp}</b>
+            {s.shield > 0 && <em><Shield size={12} aria-hidden /> {s.shield}</em>}
+          </div>
+          <div className="bt-mana" aria-label={`มานา ${s.mana} จาก ${maxMana}`}>
+            {Array.from({ length: Math.max(maxMana, s.mana) }, (_, i) => <i key={i} data-on={i < s.mana} />)}
+            <b>{s.mana}/{maxMana}</b>
+          </div>
+        </div>
+        <div className="bt-floats me" aria-hidden>{floats.filter((f) => f.who === "p").map((f) => <i key={f.id} data-kind={f.kind}>{f.text}</i>)}</div>
       </div>
 
-      <div className="bt-mage"><MageFigure cls={cls} cast={cast} hurt={hurt} /></div>
-
-      <div className="bt-pad" style={{ gridTemplateColumns: `repeat(${cfg.elems.length}, 1fr)` }}>
-        {cfg.elems.map((e, i) => (
-          <button key={e} className="bt-rune" disabled={!active}
-            aria-label={`${ELEMENT_NAME[e]} (กด ${i + 1})`}
-            onPointerDown={(ev) => { ev.preventDefault(); press(e); }}
-            onClick={(ev) => { if (ev.detail === 0) press(e); }}>
-            <Rune e={e} size={30} />
-            <span>{ELEMENT_NAME[e]}</span>
-          </button>
+      <div className="bt-hand" data-n={s.hand.length}>
+        {s.hand.map((id, i) => (
+          <SkillCard key={`${s.turn}-${i}-${id}`} id={id} level={levelOf(s.levels, id)} disabled={!myTurn || !canPlay(s, i)} onClick={() => onPlay(i)} />
         ))}
+        {s.hand.length === 0 && !ended && <p className="bt-empty">ไม่มีการ์ดในมือ</p>}
       </div>
+
+      <div className="bt-actions">
+        <span className="bt-pile" aria-label={`กองจั่ว ${s.draw.length}`}>กองจั่ว {s.draw.length}</span>
+        <button className="btn" onClick={onEnd} disabled={!myTurn}>จบเทิร์น</button>
+        <span className="bt-pile" aria-label={`กองทิ้ง ${s.discard.length}`}>กองทิ้ง {s.discard.length}</span>
+      </div>
+
+      {ended && phase === "play" && res && (
+        <div className="bt-end" role="status" data-win={res.win}>
+          <strong>{res.win ? "ชนะ!" : s.outcome === "timeout" ? "หมดเวลา" : "พ่ายแพ้"}</strong>
+        </div>
+      )}
 
       {(phase === "sending" || phase === "error") && (
         <div className="bt-veil" role="status">
-          {phase === "sending" ? <p>กำลังบันทึกผล…</p> : (
+          {phase === "sending" ? <p>กำลังตรวจผลการต่อสู้…</p> : (
             <>
               <p role="alert">บันทึกผลไม่สำเร็จ</p>
               <p className="muted">{error}</p>
-              <button className="btn" onClick={send}>ส่งผลอีกครั้ง</button>
+              <button className="btn" onClick={() => send(s.log)}>ส่งผลอีกครั้ง</button>
             </>
           )}
         </div>
       )}
 
-      {confirmQuit && phase !== "sending" && phase !== "error" && (
+      {confirmQuit && phase === "play" && (
         <div className="bt-veil" role="alertdialog" aria-label="ออกจากด่าน">
           <p><strong>ออกจากด่านนี้?</strong></p>
-          <p className="muted">พลังเวทที่ใช้ไปแล้วจะไม่คืน และผลรอบนี้จะไม่ถูกบันทึก (เวลายังเดินอยู่)</p>
-          <button className="btn" onClick={() => setConfirmQuit(false)}>เล่นต่อ</button>
+          <p className="muted">พลังเวทที่ใช้ไปแล้วจะไม่คืน และผลรอบนี้จะไม่ถูกบันทึก</p>
+          <button className="btn" onClick={() => setConfirmQuit(false)}>สู้ต่อ</button>
           <button className="btn-line" onClick={onQuit}>ออก</button>
         </div>
       )}

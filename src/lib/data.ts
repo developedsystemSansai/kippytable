@@ -348,6 +348,10 @@ const GAME_ERRORS: Record<string, string> = {
   stage_locked: "ด่านนี้ยังไม่เปิด ผ่านด่านก่อนหน้าก่อนนะ",
   run_expired: "รอบนี้ผ่านไปนานเกินไป ผลไม่ถูกบันทึก",
   invalid_run: "บันทึกผลรอบนี้ไม่ได้ (ข้อมูลไม่ผ่านการตรวจ)",
+  invalid_pick: "เลือกการ์ดไม่ถูกต้อง",
+  not_enough_coins: "ผลึกเวทไม่พอ",
+  max_level: "การ์ดใบนี้เลเวลสูงสุดแล้ว",
+  invalid_card: "อัปเกรดการ์ดใบนี้ไม่ได้",
   not_authenticated: "เซสชันหมดอายุ ออกจากระบบแล้วเข้าใหม่อีกครั้ง",
 };
 function gameError(e: { message: string }): Error {
@@ -356,12 +360,13 @@ function gameError(e: { message: string }): Error {
 }
 const missingFn = (e: { code?: string; message: string }) => e.code === "PGRST202" || /could not find the function/i.test(e.message);
 
-/** null when migration 20261127000000 is not applied yet. */
+/** null when the game migration is not applied yet. */
 export async function getGameState(): Promise<GameState | null> {
   await ensureSession();
   const { data, error } = await supabase().rpc("game_state");
   if (error) { if (missingFn(error)) return null; throw gameError(error); }
-  return data as GameState;
+  const s = data as GameState;
+  return s && s.cards ? s : null; // an old (rune game) state has no card collection: treat as not set up
 }
 
 export async function gameStart(cls: string, stage: number): Promise<GameRun> {
@@ -371,10 +376,25 @@ export async function gameStart(cls: string, stage: number): Promise<GameRun> {
   return data as GameRun;
 }
 
-/** reactions: ms each wave took, -1 for a miss. The server recomputes score, stars and hearts from them. */
-export async function gameFinish(runId: string, reactions: number[]): Promise<GameState> {
+/** log: [boon pick, then card slots / -1 for end turn]. The server replays it with the same seed and decides the result. */
+export async function gameFinish(runId: string, log: number[]): Promise<GameState> {
   await ensureSession();
-  const { data, error } = await supabase().rpc("game_finish", { p_run: runId, p_reactions: reactions });
+  const { data, error } = await supabase().rpc("game_finish", { p_run: runId, p_reactions: log });
+  if (error) throw gameError(error);
+  return data as GameState;
+}
+
+/** pick: index into the offered cards, or -1 to skip for coins. */
+export async function gamePick(runId: string, pick: number): Promise<GameState> {
+  await ensureSession();
+  const { data, error } = await supabase().rpc("game_pick", { p_run: runId, p_pick: pick });
+  if (error) throw gameError(error);
+  return data as GameState;
+}
+
+export async function gameUpgrade(card: string): Promise<GameState> {
+  await ensureSession();
+  const { data, error } = await supabase().rpc("game_upgrade", { p_card: card });
   if (error) throw gameError(error);
   return data as GameState;
 }

@@ -11,7 +11,7 @@ import WizardAnim from "./WizardAnim";
  *  light                 Kippy as the healer
  * `cast` and `hurt` are counters: bump one to play it.
  */
-export default function MageFigure({ cls, cast = 0, hurt = 0 }: { cls: MageClass; cast?: number; hurt?: number }) {
+export default function MageFigure({ cls, cast = 0, hurt = 0, power }: { cls: MageClass; cast?: number; hurt?: number; power?: MageClass }) {
   const [shake, setShake] = useState(false);
   const [pose, setPose] = useState<"idle" | "cast" | "ult">("idle");
 
@@ -32,7 +32,7 @@ export default function MageFigure({ cls, cast = 0, hurt = 0 }: { cls: MageClass
   return (
     <div className="mage-fig" data-cls={cls} data-shake={shake}>
       {cast > 0 && <span className="burst" key={cast} aria-hidden />}
-      {(cls === "fire" || cls === "frost" || cls === "storm") && <WizardAnim power={cls} cast={cast} />}
+      {(cls === "fire" || cls === "frost" || cls === "storm") && <WizardAnim power={power === "fire" || power === "frost" || power === "storm" ? power : cls} cast={cast} />}
       {cls === "night" && (
         // eslint-disable-next-line @next/next/no-img-element
         <img className="night" src={`/kippy/game/night-${pose}.webp`} alt="" width={220} height={196} draggable={false} />

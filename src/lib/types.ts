@@ -43,21 +43,25 @@ export type StreakState = {
   milestone?: number | null;
 };
 
-/** Mage Quest, as returned by game_state() / game_start() / game_finish(). */
+/** Mage Quest (skill-card battles), as returned by game_state() / game_start() / game_finish() / game_pick() / game_upgrade(). */
 export type GameEnergy = { allowance: number; used: number; left: number; bonus: boolean };
 export type GameResult = {
-  passed: boolean; stars: 0 | 1 | 2 | 3; score: number; misses: number; hearts_left: number;
-  stage: number; class: string; new_best: boolean; first_clear: boolean;
+  win: boolean; outcome: string; stars: 0 | 1 | 2 | 3; score: number; coins: number; hp: number; maxhp: number; turns: number;
+  stage: number; class: string; new_best: boolean; first_clear: boolean; reward: string[]; run_id: string;
 };
+export type GameReward = { run_id: string; class: string; stage: number; offer: string[] };
 export type GameState = {
   today: string;
   energy: GameEnergy;
-  profile: { total_score: number; cleared: number; runs: number; best_run: number; stars: number };
+  profile: { total_score: number; cleared: number; runs: number; best_run: number; stars: number; coins: number };
   stages: { stage: number; stars: number; best: number }[];
   classes: { class: string; xp: number; runs: number; clears: number }[];
+  cards: Record<string, number>; // card level overrides (missing = Lv.1)
+  owned: string[]; // unlocked extra cards
+  reward: GameReward | null; // a won fight whose reward card is still unclaimed
   result?: GameResult;
 };
-export type GameRun = { run_id: string; class: string; stage: number; seed: number; hearts: number; state: GameState };
+export type GameRun = { run_id: string; class: string; stage: number; seed: number; state: GameState };
 
 export type IncomeMonth = { month: string; shifts: number; hours: number; pay: number };
 
