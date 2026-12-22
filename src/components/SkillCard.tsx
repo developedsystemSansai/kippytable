@@ -1,6 +1,11 @@
-import { Sparkles } from "lucide-react";
 import { CARDS, cardText } from "@/lib/mage";
-import { Rune } from "./runes";
+
+/** Emblem file for a card: nth card of its element picks <element>_0n.svg (neutral cards borrow the demon set). */
+function artOf(id: string) {
+  const el = CARDS[id].el;
+  const same = Object.keys(CARDS).filter((k) => CARDS[k].el === el);
+  return `/kippy/game/cards/${el ?? "demon"}_0${(same.indexOf(id) % 5) + 1}.svg`;
+}
 
 type Props = {
   id: string;
@@ -17,7 +22,7 @@ export default function SkillCard({ id, level = 1, size = "hand", disabled, onCl
   const body = (
     <>
       <span className="sk-cost" aria-hidden>{def.cost}</span>
-      <span className="sk-art" aria-hidden>{def.el ? <Rune e={def.el} size={size === "lg" ? 28 : 22} /> : <Sparkles size={size === "lg" ? 28 : 22} strokeWidth={2.2} />}</span>
+      <span className="sk-art" aria-hidden><img src={artOf(id)} alt="" draggable={false} /></span>
       <span className="sk-name">{def.name}</span>
       <span className="sk-text">{text}</span>
       <span className="sk-lv" aria-hidden>{[1, 2, 3].map((k) => <i key={k} data-on={level >= k} />)}</span>

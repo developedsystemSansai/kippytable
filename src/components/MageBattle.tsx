@@ -30,6 +30,8 @@ function IntentIcon({ kind }: { kind: string }) {
 export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: Props) {
   const info = stageInfo(run.stage);
   const foe = ENEMIES[run.stage - 1];
+  const bg = run.stage <= 2 ? "01" : run.stage <= 4 ? "03" : run.stage === 5 || run.stage > 10 ? "05" : "07";
+  const scene = { backgroundImage: `linear-gradient(rgba(12,8,36,.35), rgba(12,8,36,.82)), url(/kippy/game/scenes/${bg}.webp)` };
   const offer = useMemo(() => boonOffer(run.seed), [run.seed]);
 
   const [s, setS] = useState<BState | null>(null);
@@ -136,7 +138,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
   // ---- boon pick (before the fight)
   if (!s) {
     return (
-      <div className="game battle" role="dialog" aria-modal="true" aria-label="เลือกพร" data-ch={info.chapter}>
+      <div className="game battle" role="dialog" aria-modal="true" aria-label="เลือกพร" data-ch={info.chapter} style={scene}>
         <div className="bt-top">
           <button className="bt-x" aria-label="ออกจากด่าน" onClick={onQuit}><X size={20} aria-hidden /></button>
           <div className="bt-title"><strong>ด่าน {run.stage} · {foe.name}</strong><span>เลือกพร 1 อย่างก่อนสู้</span></div>
@@ -152,7 +154,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
           ))}
         </ul>
         <div className="bt-foe-preview">
-          <Enemy chapter={info.chapter} boss={info.boss} state="idle" />
+          <Enemy stage={run.stage} chapter={info.chapter} boss={info.boss} state="idle" />
           <p>ศัตรู {foe.hp} HP · ท่าที่วนซ้ำ: {foe.pattern.map((p) => intentText(p)).join(" → ")}</p>
         </div>
       </div>
@@ -166,7 +168,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
   const myTurn = !ended && !busy && phase === "play";
 
   return (
-    <div className="game battle" role="dialog" aria-modal="true" aria-label={`ด่าน ${run.stage}`} data-ch={info.chapter}>
+    <div className="game battle" role="dialog" aria-modal="true" aria-label={`ด่าน ${run.stage}`} data-ch={info.chapter} style={scene}>
       <div className="bt-top">
         <button className="bt-x" aria-label="ออกจากด่าน" onClick={() => setConfirmQuit(true)}><X size={20} aria-hidden /></button>
         <div className="bt-title"><strong>ด่าน {run.stage} · {foe.name}</strong><span>เทิร์น {Math.min(s.turn, RULES.turnCap)}/{RULES.turnCap}</span></div>
@@ -177,7 +179,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
           {s.eFreeze ? <Snowflake size={20} aria-hidden /> : <IntentIcon kind={it[0]} />}
           <span>{s.eFreeze ? "แช่แข็ง ข้ามตา" : intentText(it)}</span>
         </div>
-        <div className="bt-enemy"><Enemy chapter={info.chapter} boss={info.boss} state={enemy} /></div>
+        <div className="bt-enemy"><Enemy stage={run.stage} chapter={info.chapter} boss={info.boss} state={enemy} /></div>
         <div className="bt-hp" data-who="e" aria-label={`ศัตรู ${Math.max(0, s.eHp)} จาก ${s.eMax}`}>
           <span style={{ width: `${Math.max(0, (s.eHp / s.eMax) * 100)}%` }} />
           <b>{Math.max(0, s.eHp)}/{s.eMax}</b>

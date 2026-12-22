@@ -1,5 +1,13 @@
+/** Stages that use a sprite boss (8 frames per state) instead of the SVG monster. */
+const BOSS_ART: Record<number, string> = { 5: "shadow_queen", 8: "fire_demon", 10: "ice_dragon", 13: "skeleton_mage", 15: "lightning_bird" };
+
 /** A small monster drawn in SVG. Chapter picks the look, `boss` adds a crown, `state` plays a CSS reaction. */
-export default function Enemy({ chapter, boss, state }: { chapter: 1 | 2 | 3; boss: boolean; state: "idle" | "hit" | "attack" | "defeat" }) {
+export default function Enemy({ stage, chapter, boss, state }: { stage: number; chapter: 1 | 2 | 3; boss: boolean; state: "idle" | "hit" | "attack" | "defeat" }) {
+  const art = BOSS_ART[stage];
+  if (art) {
+    // key restarts the animation whenever the state changes
+    return <span key={state} className="enemy boss-sprite" data-state={state} aria-hidden style={{ backgroundImage: `url(/kippy/game/bosses/${art}-${state}.webp)` }} />;
+  }
   return (
     <svg className="enemy" data-chapter={chapter} data-boss={boss} data-state={state} viewBox="0 0 160 150" aria-hidden>
       <ellipse cx="80" cy="138" rx="46" ry="8" className="e-shadow" />

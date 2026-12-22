@@ -891,3 +891,14 @@ button.skill[disabled] { opacity: .5; }
   .enemy, .mage-fig .night, .mage-fig .light, .bt-hand .skill, .l-wire, .l-plug, .l-signal, .g-node[data-next="true"]::after { animation: none !important; }
   .l-wire { stroke-dasharray: none; }
 }
+
+/* art pack: scene backgrounds, sprite bosses, card emblems */
+.game.battle { background-size: cover; background-position: center top; }
+.sk-art img { width: 100%; height: 100%; object-fit: contain; }
+.enemy.boss-sprite { display: block; aspect-ratio: 1; background-size: 800% 100%; animation: boss-frames 1s steps(8, jump-none) infinite; }
+.bt-enemy .boss-sprite { width: auto; height: 100%; }
+.enemy.boss-sprite[data-state="attack"] { animation: boss-frames .9s steps(8, jump-none) forwards; }
+.enemy.boss-sprite[data-state="hit"] { animation: boss-frames .42s steps(8, jump-none) forwards; }
+.enemy.boss-sprite[data-state="defeat"] { animation: boss-frames 1.2s steps(8, jump-none) forwards; }
+@keyframes boss-frames { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .enemy.boss-sprite { animation: none !important; } .enemy.boss-sprite[data-state="defeat"] { background-position: 100% 0; } }
