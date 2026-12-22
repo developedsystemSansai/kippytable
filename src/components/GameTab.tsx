@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Crown, Gem, Gift, Lock, Star, Wrench, X } from "lucide-react";
-import { gameStart, getGameState } from "@/lib/data";
+import { gameStart, getGameState, gameAdminEnergy } from "@/lib/data";
 import { track } from "@/lib/analytics";
 import {
   CHAPTERS, CLASSES, CLASS_INFO, ELEMENTS, ENEMIES, LEVEL_TITLES, STAGE_COUNT, classLevel, deckFor, intentText, nextLevelXp, stageInfo,
@@ -135,13 +135,14 @@ export default function GameTab({ onTarot }: { onTarot: () => void }) {
         <div>
           <strong>พลังเวทวันนี้</strong>
           <span className="orbs" aria-label={`เหลือ ${energy.left} จาก ${energy.allowance}`}>
-            {Array.from({ length: energy.allowance }, (_, i) => <i key={i} data-on={i < energy.left} />)}
+            {Array.from({ length: Math.min(energy.left, 10) || 1 }, (_, i) => <i key={i} data-on={energy.left > 0} />)}
           </span>
         </div>
         <p className="hint">
           {energy.left === 0 ? "หมดแล้ว กลับมาใหม่พรุ่งนี้" : `เหลือ ${energy.left} ครั้ง · 1 ด่านใช้ 1 ครั้ง`}
           {!energy.bonus && " · เช็กอินรายวันรับเพิ่ม 2 ครั้ง"}
         </p>
+        {energy.admin && <button className="btn-line" onClick={() => gameAdminEnergy().then(load).catch((e) => alert(e.message))}>เพิ่มพลังเวทวันนี้ +5 (แอดมิน)</button>}
         {!energy.tarot && <button className="btn g-tarot" onClick={onTarot}>เปิดไพ่ทาโร่วันนี้ รับพลังเวท +2</button>}
         <button className="btn-line" onClick={() => setSheet({ kind: "workshop" })}><Wrench size={16} aria-hidden /> ห้องฝึกสกิล · อัปเกรดการ์ด</button>
       </div>

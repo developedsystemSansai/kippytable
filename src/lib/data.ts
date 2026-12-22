@@ -375,6 +375,12 @@ export async function gameBless(): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/** Admin only (the server checks): +5 plays for today. */
+export async function gameAdminEnergy(): Promise<void> {
+  const { error } = await supabase().rpc("game_admin_energy");
+  if (error) throw gameError(error);
+}
+
 export async function gameStart(cls: string, stage: number): Promise<GameRun> {
   await ensureSession();
   const { data, error } = await supabase().rpc("game_start", { p_class: cls, p_stage: stage });
