@@ -943,3 +943,23 @@ button.skill[disabled] { opacity: .5; }
 
 /* painted boss: the canvas is sized from its box, not from its 512px bitmap */
 .foe canvas { position: absolute; bottom: 0; left: 50%; translate: -50% 0; height: 112%; aspect-ratio: 1; filter: drop-shadow(0 0 9px var(--fx)); }
+
+/* hero spells: no hard rectangle at the edge of the animation */
+.wizard svg { overflow: visible; width: 150%; height: 150%; margin: -25%; -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent); mask-image: radial-gradient(closest-side, #000 72%, transparent); pointer-events: none; }
+/* blessings as treasure cards */
+.battle .bt-boon { grid-template-columns: 76px 1fr; column-gap: 14px; align-items: center; padding: 10px; border-color: var(--gold); background: linear-gradient(105deg, #4a2f8f, #1f1650 70%); box-shadow: inset 0 0 0 1px rgba(243,217,138,.25), 0 6px 18px rgba(0,0,0,.45); animation: k-pop .5s var(--spring) both; }
+.bt-boons li:nth-child(2) .bt-boon { animation-delay: .1s; } .bt-boons li:nth-child(3) .bt-boon { animation-delay: .2s; }
+.bt-boon img { grid-row: span 2; width: 76px; height: 76px; border-radius: 12px; border: 2px solid var(--gold-hi); box-shadow: 0 0 16px rgba(243,217,138,.45); }
+.bt-boon strong { align-self: end; font-size: 1.125rem; color: var(--gold-hi); } .bt-boon span { align-self: start; color: #e6defe; }
+/* statuses */
+.battle .bt-status span { gap: 5px; padding: 3px 10px; border-width: 2px; border-color: currentColor; font-size: .8125rem; }
+.bt-status small { font-weight: 400; opacity: .8; } .bt-status img { width: 20px; height: 20px; border-radius: 5px; }
+.bt-status.me { justify-content: flex-start; } .bt-status [data-k="boon"] { color: var(--gold-hi); } .bt-status [data-k="shield"] { color: #8fc8ff; }
+.bt-enemy[data-burn="true"] { filter: drop-shadow(0 0 14px #ff6a2a); }
+.bt-enemy[data-weak="true"] { filter: saturate(.55) drop-shadow(0 0 12px #9a7cff); }
+.bt-enemy[data-freeze="true"] { filter: brightness(1.15) sepia(1) hue-rotate(160deg) saturate(2.2) drop-shadow(0 0 14px #6ad7ff); }
+/* the card's own art bursts on the target */
+.bt-art { position: absolute; z-index: 4; left: 50%; top: 27%; width: min(300px, 76vw); aspect-ratio: 1; translate: -50% -50%; pointer-events: none; mix-blend-mode: screen; -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent); mask-image: radial-gradient(closest-side, #000 45%, transparent); animation: bt-art .85s ease-out both; }
+.bt-art[data-self="true"] { left: 22%; top: 56%; width: min(210px, 54vw); }
+@keyframes bt-art { 0% { opacity: 0; scale: .35; } 30% { opacity: 1; scale: 1.05; } 65% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.25; } }
+@media (prefers-reduced-motion: reduce) { .battle .bt-boon { animation: none; } .bt-art { display: none; } }

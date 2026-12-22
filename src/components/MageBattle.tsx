@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Flame, Heart, Shield, Snowflake, Sword, Swords, TrendingUp, X, Zap } from "lucide-react";
+import { Flame, Heart, Shield, Snowflake, Sword, Swords, TrendingUp, X, Zap, TrendingDown } from "lucide-react";
 import { gameFinish } from "@/lib/data";
 import { track } from "@/lib/analytics";
 import {
@@ -12,6 +12,10 @@ import Enemy, { FOE_ART } from "./Enemy";
 import { castSpell, type SpellKind } from "@/lib/battleFx";
 import MageFigure from "./MageFigure";
 import SkillCard from "./SkillCard";
+
+/** Card art reused for each blessing. */
+const BOON_ART: Record<string, string> = { aegis: "barrier", heart: "mend", overflow: "surge", keen: "quickstep", torch: "ignite", conqueror: "overload" };
+const art = (id: string) => `/kippy/game/skills/${id}.webp`;
 
 type Float = { id: number; who: "e" | "p"; text: string; kind: "dmg" | "block" | "heal" | "shield" | "burn" | "info" };
 type Props = { run: GameRun; cls: MageClass; levels: Levels; owned: string[]; onQuit: () => void; onDone: (s: GameState) => void };
@@ -39,6 +43,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
   const [floats, setFloats] = useState<Float[]>([]);
   const [enemy, setEnemy] = useState<"idle" | "hit" | "attack" | "defeat">("idle");
   const [cast, setCast] = useState(0);
+  const [fxArt, setFxArt] = useState<{ id: string; self: boolean; key: number } | null>(null);
   const [castEl, setCastEl] = useState<Element | undefined>();
   const [hurt, setHurt] = useState(0);
   const [banner, setBanner] = useState<string | null>(null);
@@ -121,6 +126,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
     setCast((c) => c + 1);
     setCastEl(CARDS[id].el ?? undefined);
     show(ev);
+    setFxArt((f) => ({ id, key: (f?.key ?? 0) + 1, self: !CARDS[id].fx.some((x) => ["dmg", "burn", "weak", "freeze"].includes(x.op)) }));
     // cards that only protect or refill land on the mage
     spell(CARDS[id].el ?? "arcane", "me", !CARDS[id].fx.some((f) => ["dmg", "burn", "weak", "freeze"].includes(f.op)));
     if (ev.some((e) => e.t === "hit" && e.who === "e")) {
@@ -167,6 +173,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
           {offer.map((b, i) => (
             <li key={b}>
               <button className="bt-boon" onClick={() => chooseBoon(i)}>
+                <img src={art(BOON_ART[BOONS[b].id] ?? "focus")} alt="" />
                 <strong>{BOONS[b].name}</strong>
                 <span>{BOONS[b].text}</span>
               </button>
@@ -199,17 +206,17 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
           {s.eFreeze ? <Snowflake size={20} aria-hidden /> : <IntentIcon kind={it[0]} />}
           <span>{s.eFreeze ? "แช่แข็ง ข้ามตา" : intentText(it)}</span>
         </div>
-        <div className="bt-enemy"><Enemy stage={run.stage} chapter={info.chapter} boss={info.boss} state={enemy} /></div>
+        <div className="bt-enemy" data-burn={s.eBurn > 0} data-freeze={s.eFreeze} data-weak={s.eWeak}><Enemy stage={run.stage} chapter={info.chapter} boss={info.boss} state={enemy} /></div>
         <div className="bt-hp" data-who="e" aria-label={`ศัตรู ${Math.max(0, s.eHp)} จาก ${s.eMax}`}>
           <span style={{ width: `${Math.max(0, (s.eHp / s.eMax) * 100)}%` }} />
           <b>{Math.max(0, s.eHp)}/{s.eMax}</b>
           {s.eShield > 0 && <em><Shield size={12} aria-hidden /> {s.eShield}</em>}
         </div>
         <div className="bt-status">
-          {s.eBurn > 0 && <span data-k="burn"><Flame size={13} aria-hidden /> {s.eBurn}</span>}
-          {s.eFreeze && <span data-k="freeze"><Snowflake size={13} aria-hidden /> แช่แข็ง</span>}
-          {s.eWeak && <span data-k="weak">อ่อนแรง</span>}
-          {s.eStr > 0 && <span data-k="str"><Zap size={13} aria-hidden /> +{s.eStr}</span>}
+          {s.eBurn > 0 && <span data-k="burn"><Flame size={16} aria-hidden /><b>ติดไฟ {s.eBurn}</b><small>เสียเลือดต่อเทิร์น</small></span>}
+          {s.eFreeze && <span data-k="freeze"><Snowflake size={16} aria-hidden /><b>แช่แข็ง</b><small>ข้ามตาถัดไป</small></span>}
+          {s.eWeak && <span data-k="weak"><TrendingDown size={16} aria-hidden /><b>อ่อนแรง</b><small>โจมตีเบาลง</small></span>}
+          {s.eStr > 0 && <span data-k="str"><Zap size={16} aria-hidden /><b>โกรธ +{s.eStr}</b><small>โจมตีแรงขึ้น</small></span>}
         </div>
         <div className="bt-floats" aria-hidden>{floats.filter((f) => f.who === "e").map((f) => <i key={f.id} data-kind={f.kind}>{f.text}</i>)}</div>
         {banner && <p className="bt-banner" role="status">{banner}</p>}
@@ -218,6 +225,10 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
       <div className="bt-me">
         <div className="bt-mage"><MageFigure cls={cls} cast={cast} hurt={hurt} power={castEl} /></div>
         <div className="bt-self">
+          <div className="bt-status me">
+            {BOONS.some((x) => x.id === s.boon) && <span data-k="boon"><img src={art(BOON_ART[s.boon] ?? "focus")} alt="" /><b>{BOONS.find((x) => x.id === s.boon)?.name}</b></span>}
+            {s.shield > 0 && <span data-k="shield"><Shield size={16} aria-hidden /><b>เกราะ {s.shield}</b></span>}
+          </div>
           <div className="bt-hp" data-who="p" aria-label={`พลังชีวิต ${s.hp} จาก ${s.maxHp}`}>
             <span style={{ width: `${Math.max(0, (s.hp / s.maxHp) * 100)}%` }} />
             <b>{Math.max(0, s.hp)}/{s.maxHp}</b>
@@ -244,6 +255,7 @@ export default function MageBattle({ run, cls, levels, owned, onQuit, onDone }: 
         <span className="bt-pile" aria-label={`กองทิ้ง ${s.discard.length}`}>กองทิ้ง {s.discard.length}</span>
       </div>
 
+      {fxArt && <img key={fxArt.key} className="bt-art" data-self={fxArt.self} src={art(fxArt.id)} alt="" aria-hidden onAnimationEnd={() => setFxArt(null)} />}
       <canvas ref={fxRef} className="bt-fx" aria-hidden />
 
       {ended && phase === "play" && res && (
